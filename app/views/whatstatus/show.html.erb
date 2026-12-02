@@ -1,0 +1,68 @@
+<% content_for :title, "Tracker status" %>
+<% sites = @history.sites %>
+
+<%# The same heading for everyone: people look for their own tracker, so an outage shows on its row. %>
+<h1 class="mt-4 text-4xl font-bold tracking-tight sm:mt-10 sm:text-6xl">Tracker status</h1>
+<% if sites.any? %>
+  <p class="mt-3 text-lg text-ink-soft sm:text-xl">Website, tracker and IRC, checked every few minutes.<% if @checked_at %> Last check <%= time_ago(@checked_at) %>.<% end %></p>
+<% end %>
+
+<% if sites.any? %>
+  <div class="card mt-10 divide-y divide-line overflow-hidden">
+    <% sites.each do |site, strips| %>
+      <% targets = strips.map(&:target).select(&:is_enabled?) %>
+      <% down = targets.select(&:down?) %>
+      <%# Open by default: the page usually has only one to three trackers. %>
+      <details class="group hover:bg-sunken" open>
+        <summary class="flex cursor-pointer list-none items-center gap-4 px-5 py-5 sm:gap-5 sm:px-7 sm:py-6 [&::-webkit-details-marker]:hidden">
+          <%= site_mark site, size: "size-9 sm:size-11" %>
+          <div class="min-w-0">
+            <p class="text-lg font-semibold sm:text-xl"><%= site.name %></p>
+            <p class="mt-0.5 flex flex-wrap gap-x-4 gap-y-1 text-ink-soft">
+              <% strips.each do |strip| %>
+                <span class="flex items-center gap-1.5"><%= status_dot(strip.target) %><%= strip.target.label %></span>
+              <% end %>
+            </p>
+          </div>
+          <span class="ml-auto whitespace-nowrap sm:text-lg">
+            <% if down.any? %>
+              <span class="font-semibold text-down"><%= down.map(&:label).to_sentence %> down</span>
+            <% elsif targets.any? && targets.all?(&:up?) %>
+              <span class="text-up">Up</span>
+            <% else %>
+              <span class="text-muted">Can't tell</span>
+            <% end %>
+          </span>
+          <i class="bi bi-chevron-right text-lg text-muted transition-transform group-open:rotate-90" aria-hidden="true"></i>
+        </summary>
+        <div class="space-y-3 px-5 pb-6 sm:pr-7 sm:pl-23">
+          <% strips.each do |strip| %>
+            <div class="grid grid-cols-[4rem_minmax(0,1fr)_4rem] items-center gap-3 text-sm sm:grid-cols-[5rem_minmax(0,1fr)_4.5rem] sm:gap-4">
+              <span class="text-ink-soft"><%= strip.target.label %></span>
+              <%# On a phone the bars keep their width and scroll, starting at the latest bar. %>
+              <div class="flex flex-row-reverse [scrollbar-width:none] max-sm:overflow-x-auto">
+                <div class="flex gap-px max-sm:w-max sm:flex-1"><% strip.buckets.each do |bucket| %><%= status_bar(bucket, true, height: "h-6 sm:h-8") %><% end %></div>
+              </div>
+              <span class="num text-right"><%= strip.uptime ? status_uptime(strip.uptime) : "–" %></span>
+            </div>
+          <% end %>
+          <p class="text-sm text-muted">Last 90 days</p>
+        </div>
+      </details>
+    <% end %>
+  </div>
+  <%# A quiet pointer to Sherlock's status alerts. Signed out, it goes through sign in and comes back.
+      Sherlock lives on the app host, not on whatstatus.info. %>
+  <p class="mt-4 flex items-baseline gap-2 text-ink-soft">
+    <i class="bi bi-bell text-muted" aria-hidden="true"></i>
+    <span>Sherlock members get a push on their phone when a tracker goes down or comes back up.
+      <%= link_to "Set up alerts →", settings_notifications_url(host: Rails.configuration.x.app_host), class: "link whitespace-nowrap" %></span>
+  </p>
+<% else %>
+  <p class="hint mt-10 text-lg">No tracker is on this page yet.</p>
+<% end %>
+
+<p class="mt-14 text-muted">
+  WhatStatus is unofficial and not affiliated with any tracker. It checks each website, tracker and IRC server every few minutes
+  from one server. Times are in <%= Time.zone.name %>.
+</p>

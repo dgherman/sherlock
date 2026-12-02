@@ -1,0 +1,40 @@
+<%# locals: (form:, channel:) %>
+<div>
+  <%= form.label :server_url, "Server", class: "label" %>
+  <%= form.url_field :server_url, value: channel&.server_url || Notifiers::Ntfy::DEFAULT_SERVER, required: true, maxlength: 300,
+        autocomplete: "off", spellcheck: false, autocapitalize: "none", class: "input mt-1",
+        data: { "1p-ignore": true, lpignore: true, bwignore: true, form_type: "other" } %>
+  <p class="hint mt-1">
+    The public <%= link_to "ntfy.sh", "https://ntfy.sh", class: "link", target: "_blank", rel: "noopener" %>, or your own server<%= ", at a public https address" unless Current.user.is_admin? %>.
+    For instant alerts on an iPhone, your own server needs <code class="font-mono text-xs">upstream-base-url: "https://ntfy.sh"</code> in its server.yml.
+  </p>
+</div>
+<div>
+  <%= form.label :credential, "Topic", class: "label" %>
+  <% if channel %>
+    <%= render "shared/secret_field", form:, field: :credential, class: "mt-1", maxlength: 64, placeholder: "•" * 24 %>
+    <p class="hint mt-1">It's encrypted and never shown again. Leave it empty to keep the saved one.</p>
+  <% else %>
+    <%= form.text_field :credential, value: "sherlock-#{SecureRandom.alphanumeric(20, chars: [ *"a".."z", *"0".."9" ])}", required: true,
+          maxlength: 64, pattern: "[A-Za-z0-9_\\-]{1,64}", autocomplete: "off", spellcheck: false, autocapitalize: "none", class: "input mt-1 font-mono",
+          data: { "1p-ignore": true, lpignore: true, bwignore: true, form_type: "other" } %>
+    <p class="hint mt-1">
+      Subscribe to it in the ntfy app before you save: it's encrypted and not shown again. On ntfy.sh anyone who knows the topic
+      can read it, so keep it long.
+    </p>
+  <% end %>
+</div>
+<div>
+  <%= form.label :access_token, "Access token", class: "label" %>
+  <%= render "shared/secret_field", form:, field: :access_token, class: "mt-1", maxlength: 64,
+        placeholder: channel&.access_token ? "•" * 24 : "Optional" %>
+  <p class="hint mt-1">
+    Only for a protected topic, from the server's Account page. It starts with tk_ and is encrypted and never shown again<%= ". Leave it empty to keep the saved one" if channel&.access_token %>.
+  </p>
+  <% if channel&.access_token %>
+    <label class="choice mt-2">
+      <%= form.check_box :remove_access_token, {}, "1", nil %>
+      Remove the saved token
+    </label>
+  <% end %>
+</div>

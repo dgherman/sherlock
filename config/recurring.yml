@@ -1,0 +1,28 @@
+# Production only. Development seeds demo trackers with fake keys, and polling them hourly would send
+# those keys to real trackers. Poll by hand there: "Test now", or PollAllConnectionsJob.perform_now.
+production:
+  poll_all_connections:
+    class: PollAllConnectionsJob
+    schedule: every hour at minute 0
+  # Status checks carry no keys, but they still only run here: in development, Test on a site's page.
+  check_status_targets:
+    class: CheckStatusTargetsJob
+    schedule: every minute
+  # Pushes status changes that have lasted long enough. Needs PUSHOVER_APP_TOKEN to send anything.
+  notify_status_changes:
+    class: NotifyStatusChangesJob
+    schedule: every minute
+  delete_old_notification_deliveries:
+    command: "NotificationDelivery.where(sent_at: ...1.day.ago).delete_all"
+    schedule: every day at 4:45
+  # At a random time over the next six hours, so instances don't all ask Codeberg at once.
+  # The job does nothing while the admin has update checks off.
+  check_for_update:
+    command: "CheckForUpdateJob.set(wait: rand(6 * 3600).seconds).perform_later"
+    schedule: every day at 3:00
+  delete_expired_sessions:
+    command: "Session.expired.delete_all"
+    schedule: every day at 4:30
+  clear_solid_queue_finished_jobs:
+    command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
+    schedule: every hour at minute 12

@@ -1,0 +1,1 @@
+# Empty, so fixtures clear the table before each run: bin/ci seeds the test database last.

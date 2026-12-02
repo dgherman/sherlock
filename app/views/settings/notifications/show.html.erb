@@ -1,0 +1,56 @@
+<%= render layout: "settings/frame" do %>
+  <h2 class="section-title">Notifications</h2>
+  <p class="hint mt-1 max-w-2xl">Sherlock tells you when a website, tracker or IRC check you follow goes down, and again once it has stayed up.
+    Only outages count, not single failed checks, and everything that changes at once arrives as one push.</p>
+
+  <h3 class="label mt-6">Channels</h3>
+  <ul class="card mt-2 divide-y divide-line">
+    <% Notifiers.classes.each do |kind, notifier| %>
+      <%= render "settings/notifications/channel", kind:, notifier:, channel: @channels[kind] %>
+    <% end %>
+  </ul>
+
+  <%= form_with model: Current.user, scope: :user, url: settings_notifications_path, method: :patch, class: "mt-6" do |form| %>
+    <h3 class="label">When to alert</h3>
+    <div class="card mt-2 grid gap-4 p-5 sm:grid-cols-3">
+      <div>
+        <%= form.label :alert_down_after, "Down for", class: "label" %>
+        <%= form.select :alert_down_after, StatusAlert::DOWN_AFTER.invert, {}, class: "input mt-1" %>
+      </div>
+      <div>
+        <%= form.label :alert_up_after, "Back up for", class: "label" %>
+        <%= form.select :alert_up_after, StatusAlert::UP_AFTER.invert, {}, class: "input mt-1" %>
+      </div>
+      <div>
+        <%= form.label :alert_max_per_hour, "At most", class: "label" %>
+        <%= form.select :alert_max_per_hour, StatusAlert::MAX_PER_HOUR.map { [ "#{_1} pushes an hour", _1 ] }, {}, class: "input mt-1" %>
+      </div>
+      <p class="hint sm:col-span-3">A check that drops again before it has been back up that long stays down, so you hear about it once it settles.
+        Past the limit, the next push says how things are by then. Every channel gets the same pushes.</p>
+    </div>
+
+    <h3 class="label mt-6">Checks</h3>
+    <div class="card mt-2 p-5">
+      <%= hidden_field_tag "user[status_target_ids][]", "" %>
+      <% if @targets.empty? %>
+        <p class="hint">No status checks are on yet.<% if Current.user.is_admin? %> Turn them on for a site in <%= link_to "Admin → Sites", admin_sites_path, class: "link" %>.<% end %></p>
+      <% else %>
+        <ul class="-my-3 divide-y divide-line">
+          <% @targets.each do |site, targets| %>
+            <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+              <span class="w-40 font-medium"><%= site.display_name %></span>
+              <% targets.each do |target| %>
+                <label class="choice">
+                  <%= check_box_tag "user[status_target_ids][]", target.id, @followed.include?(target.id), id: "status_target_#{target.id}" %>
+                  <%= target.label %>
+                </label>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+
+    <%= form.submit "Save", class: "btn-primary mt-4" %>
+  <% end %>
+<% end %>

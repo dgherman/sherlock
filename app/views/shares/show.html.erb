@@ -1,0 +1,116 @@
+<% content_for :title, "Share" %>
+<div class="mb-6">
+  <h1 class="heading text-3xl">Share</h1>
+  <p class="hint mt-1">Make an image of the buffer you gained, to post on a tracker. Your browser draws it; Sherlock doesn't keep or host it.</p>
+</div>
+
+<% if @connections.empty? %>
+  <div class="card px-6 py-16 text-center"><p class="text-ink-soft">No trackers yet.</p><%= link_to "Add tracker", tracker_selection_path, class: "btn-primary mt-4" %></div>
+<% else %>
+  <div data-controller="share" data-share-filename-value="sherlock-<%= @from.to_date.iso8601 %>-to-<%= @to.to_date.iso8601 %>.png">
+    <%= form_with url: share_path, method: :get, class: "card mb-4 grid gap-4 p-4", data: { controller: "autosubmit" } do |form| %>
+      <fieldset>
+        <legend class="label mb-2">Trackers</legend>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">
+          <% @connections.each do |connection| %>
+            <% gain = @gains&.dig(connection) %>
+            <label class="group relative flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface p-2.5 pr-9 transition-colors hover:border-line-strong has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:ring-3 has-focus-visible:ring-accent/20">
+              <%= check_box_tag "ids[]", connection.id, @selected.include?(connection), id: nil, class: "sr-only", data: { action: "autosubmit#submit" } %>
+              <%= site_mark connection.site, size: "size-9" %>
+              <span class="min-w-0">
+                <span class="block truncate text-sm font-medium text-ink"><%= connection.site.display_name %></span>
+                <span class="block truncate text-xs"><%= gain ? byte_change(gain) : tag.span("No history then", class: "text-muted") %></span>
+              </span>
+              <i class="bi bi-circle absolute top-2.5 right-2.5 text-sm text-line-strong group-has-checked:hidden" aria-hidden="true"></i>
+              <i class="bi bi-check-circle-fill absolute top-2.5 right-2.5 hidden text-sm text-accent group-has-checked:block" aria-hidden="true"></i>
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
+      <% if @selected.size > SharesController::MAX_TRACKERS %>
+        <p class="hint -mt-2">A card fits <%= SharesController::MAX_TRACKERS %> trackers, so it shows the first <%= SharesController::MAX_TRACKERS %>.</p>
+      <% end %>
+
+      <div class="flex flex-wrap items-end gap-4">
+        <div>
+          <span class="label">Period</span>
+          <nav class="mt-1 inline-flex items-center rounded-lg border border-line bg-surface p-0.5 text-sm whitespace-nowrap" aria-label="Period">
+            <% SharesController::PRESETS.each do |preset| %>
+              <%= link_to ApplicationHelper::RANGE_LABELS[preset], share_path(request.query_parameters.except("from", "to").merge("range" => preset)),
+                    class: [ "rounded-md px-2 py-1 sm:px-2.5", preset == @preset ? active_range_class : "text-muted hover:text-ink" ], aria: { current: ("true" if preset == @preset) } %>
+            <% end %>
+          </nav>
+        </div>
+        <%# Picking a date makes the period custom, so the preset stops applying. %>
+        <%= hidden_field_tag :range, @preset, id: nil, data: { share_target: "preset" } if @preset %>
+        <div>
+          <%= form.label :from, "From", class: "label" %>
+          <%= form.datetime_local_field :from, value: @from.strftime("%Y-%m-%dT%H:%M"), class: "input mt-1", data: { action: "change->share#customPeriod change->autosubmit#submit" } %>
+        </div>
+        <div>
+          <%= form.label :to, "To", class: "label" %>
+          <%= form.datetime_local_field :to, value: @to.strftime("%Y-%m-%dT%H:%M"), class: "input mt-1", data: { action: "change->share#customPeriod change->autosubmit#submit" } %>
+        </div>
+      </div>
+
+      <div>
+        <%= form.label :title, "Title", class: "label" %>
+        <%= form.text_field :title, value: @title, maxlength: SharesController::TITLE_LENGTH, placeholder: "Redacted freeleech", class: "input mt-1", data: { action: "change->autosubmit#submit" } %>
+      </div>
+
+      <fieldset>
+        <legend class="label mb-2">Style</legend>
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2">
+          <% SharesHelper::CARD_STYLES.each do |key, style| %>
+            <% box = style[:box] %>
+            <label class="group relative flex cursor-pointer flex-col gap-2 rounded-xl border border-line bg-surface p-2 transition-colors hover:border-line-strong has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:ring-3 has-focus-visible:ring-accent/20">
+              <%= radio_button_tag :style, key, key == @style, id: nil, class: "sr-only", data: { action: "autosubmit#submit" } %>
+              <%# A small card in the style's own colors, which are the card's, not the page's tokens. %>
+              <span class="flex aspect-[1200/630] items-center gap-2 overflow-hidden rounded-md bg-cover bg-center p-2" aria-hidden="true"
+                    style="background-color: <%= style[:canvas] %>;<%= " background-image: url(#{image_path(style[:image])});" if style[:image] %>">
+                <span class="flex w-2/5 flex-col gap-1">
+                  <span class="h-1 w-3/4 rounded-full" style="background: <%= style[:muted] %>"></span>
+                  <span class="h-2 w-full rounded-full" style="background: <%= style[:up] %>"></span>
+                </span>
+                <span class="flex flex-1 flex-col self-stretch" style="<%= "background: #{box[:fill]}; outline: 1px solid #{box[:border] || box[:fill]};" if box %>">
+                  <% if box %><span class="h-1.5 shrink-0" style="background: <%= box[:head] %>"></span><% end %>
+                  <% 3.times do %>
+                    <span class="mx-1 mt-1.5 h-1 rounded-full" style="background: <%= style.merge(box || {})[:up] %>"></span>
+                  <% end %>
+                </span>
+              </span>
+              <span class="flex items-center justify-between gap-2 px-0.5 text-sm font-medium text-ink">
+                <%= style[:name] %>
+                <i class="bi bi-check-circle-fill hidden text-accent group-has-checked:block" aria-hidden="true"></i>
+              </span>
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
+      <noscript><%= form.submit "Show", class: "btn-primary" %></noscript>
+    <% end %>
+
+    <% if @recap.nil? %>
+      <div class="card px-6 py-12 text-center"><p class="text-ink-soft">The period has to start before it ends.</p></div>
+    <% elsif @recap.trackers.empty? %>
+      <div class="card px-6 py-12 text-center"><p class="text-ink-soft">These trackers have no snapshots to compare in that period.</p></div>
+    <% else %>
+      <%# The card sits on a stage, so it reads as the thing you take away rather than part of the page. %>
+      <div class="rounded-2xl border border-line bg-sunken px-4 py-6 sm:px-10 sm:py-10">
+        <div class="mx-auto max-w-3xl rounded-lg shadow-lg shadow-ink/10">
+          <%= render "shares/card", recap: @recap, title: @title, style: @style %>
+        </div>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" class="btn-primary" data-action="share#download"><i class="bi bi-download"></i> Download PNG</button>
+        <button type="button" class="btn-secondary" data-action="share#copy" data-share-target="copy"><i class="bi bi-clipboard"></i> Copy image</button>
+      </div>
+      <p class="hint mt-3">
+        Counted from snapshots between <%= l(@recap.started_at.in_time_zone, format: "%-d %b %H:%M") %> and <%= l(@recap.ended_at.in_time_zone, format: "%-d %b %H:%M") %>.
+        <% @recap.trackers.select { _1.started_at > @from + 1.hour }.each do |tracker| %>
+          <%= tracker.connection.site.display_name %> starts at its first snapshot, <%= l(tracker.started_at.in_time_zone, format: "%-d %b %H:%M") %>.
+        <% end %>
+      </p>
+    <% end %>
+  </div>
+<% end %>

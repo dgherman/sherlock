@@ -1,0 +1,82 @@
+<% content_for :title, "Leaderboard" %>
+<% if @site.nil? %>
+  <h1 class="heading mb-6 text-3xl">Leaderboard</h1>
+  <div class="card px-6 py-16 text-center"><p class="text-ink-soft">Each tracker you add has its own leaderboard.</p><%= link_to "Add tracker", tracker_selection_path, class: "btn-primary mt-4" %></div>
+<% else %>
+  <% range = @leaderboard.range %>
+  <% top = @leaderboard.top %>
+  <% mine = @leaderboard.entry_for(Current.user) %>
+  <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="heading text-3xl">Leaderboard</h1>
+      <p class="hint mt-1"><%= range == "all" ? "Net upload" : "Net upload in the last #{ApplicationHelper::RANGE_LABELS[range]}" %> on <%= @site.display_name %>: uploaded minus downloaded, counted the same on every tracker.</p>
+    </div>
+    <nav class="inline-flex items-center rounded-lg border border-line bg-surface p-0.5 text-sm whitespace-nowrap" aria-label="Range">
+      <% Leaderboard::RANGES.each do |value| %>
+        <%= link_to ApplicationHelper::RANGE_LABELS[value], leaderboard_path(site: @site.slug, range: value),
+              class: [ "rounded-md px-2 py-1 sm:px-2.5", value == range ? active_range_class : "text-muted hover:text-ink" ], aria: { current: ("true" if value == range) } %>
+      <% end %>
+    </nav>
+  </div>
+
+  <% if @sites.size > 1 %>
+    <nav class="mb-4 flex flex-wrap gap-1" aria-label="Tracker">
+      <% @sites.each do |site| %>
+        <%= link_to leaderboard_path(site: site.slug, range:), class: [ "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm",
+              site == @site ? "border-accent bg-accent-soft font-medium text-ink" : "border-line bg-surface text-ink-soft hover:text-ink" ],
+              aria: { current: ("true" if site == @site) } do %>
+          <%= site_mark site, size: "size-5" %><%= site.display_name %>
+        <% end %>
+      <% end %>
+    </nav>
+  <% end %>
+
+  <% unless Current.user.is_on_leaderboard? %>
+    <section class="card mb-4 flex flex-wrap items-center justify-between gap-4 p-4">
+      <p class="text-sm text-ink-soft">You're not on the leaderboard. Join and other Sherlock users on the same trackers see your username, upload, download and net upload here.</p>
+      <%= button_to "Join", settings_privacy_path, method: :patch, params: { user: { is_on_leaderboard: true } }, class: "btn-primary" %>
+    </section>
+  <% end %>
+
+  <% if top.empty? %>
+    <div class="card px-6 py-16 text-center"><p class="text-ink-soft">Nobody on <%= @site.display_name %> is on the leaderboard yet.</p></div>
+  <% else %>
+    <section class="card overflow-x-auto">
+      <table class="table">
+        <thead><tr><th class="w-12">#</th><th class="w-16"><span class="sr-only">Change</span></th><th>User</th><th class="text-right">Uploaded</th><th class="text-right">Downloaded</th><th class="text-right"><%= range == "all" ? "Net upload" : "Net upload Δ" %></th></tr></thead>
+        <tbody>
+          <% rows = top.include?(mine) || mine.nil? ? top : top + [ nil, mine ] %>
+          <% rows.each do |entry| %>
+            <% if entry.nil? %>
+              <tr><td colspan="6" class="py-1 text-center text-muted" aria-hidden="true">⋯</td></tr>
+              <% next %>
+            <% end %>
+            <tr class="<%= "bg-accent-soft" if entry == mine %>">
+              <td class="num font-medium"><%= entry.rank %></td>
+              <td class="num text-xs">
+                <% change = entry.rank_change %>
+                <% previous = range == "all" ? "24 hours ago" : "the #{ApplicationHelper::RANGE_LABELS[range]} before" %>
+                <% if change.nil? %>
+                  <span class="tag-accent" title="Not ranked <%= previous %>">New</span>
+                <% elsif change.positive? %>
+                  <span class="text-up" title="#<%= entry.previous_rank %> <%= previous %>"><i class="bi bi-caret-up-fill"></i> <%= change %></span>
+                <% elsif change.negative? %>
+                  <span class="text-down" title="#<%= entry.previous_rank %> <%= previous %>"><i class="bi bi-caret-down-fill"></i> <%= -change %></span>
+                <% else %>
+                  <span class="text-muted" title="#<%= entry.previous_rank %> <%= previous %>">–</span>
+                <% end %>
+              </td>
+              <td><%= entry.user.username %><% if entry == mine %> <span class="tag-accent ml-1">You</span><% end %></td>
+              <td class="text-right"><%= bytes entry.uploaded %></td>
+              <td class="text-right"><%= bytes entry.downloaded %></td>
+              <td class="text-right"><%= range == "all" ? bytes(entry.net_upload) : byte_change(entry.net_upload) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </section>
+  <% end %>
+  <% if Current.user.is_on_leaderboard? %>
+    <p class="hint mt-4">You can leave the leaderboard in <%= link_to "Settings", settings_account_path(anchor: "privacy"), class: "link" %>.</p>
+  <% end %>
+<% end %>

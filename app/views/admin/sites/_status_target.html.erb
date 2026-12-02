@@ -1,0 +1,66 @@
+<%# locals: (target:, latest:, outcome: nil, error: nil, open: false) %>
+<%# One status check on a site's page. Clicking the row opens its URL form; Test answers with this row
+    alone, Save and the switch reload the page. The switch sits beside the summary, not in it, so it
+    doesn't open the row. %>
+<% saved_url = target.attribute_in_database(:url) %>
+<%= turbo_frame_tag dom_id(target), class: "block" do %>
+  <div class="relative">
+    <details class="group" <%= "open" if open %>>
+      <summary class="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_minmax(0,16rem)_6rem] items-center gap-4 p-5 hover:bg-sunken/50 [&::-webkit-details-marker]:hidden">
+        <div class="min-w-0">
+          <p class="font-medium"><%= target.label %></p>
+          <p class="hint">
+            <% if saved_url %>
+              <span class="font-mono text-xs break-all"><%= saved_url %></span> · <span class="whitespace-nowrap">every <%= pluralize target.interval.in_minutes.to_i, "minute" %></span>
+            <% else %>
+              No URL yet
+            <% end %>
+          </p>
+        </div>
+        <div class="min-w-0 text-sm">
+          <p class="flex items-center gap-2"><%= status_dot(target) %><%= status_state(target) %></p>
+          <% if latest && target.is_enabled? %>
+            <p class="hint ml-4"><%= status_answer(latest) %> · <span class="whitespace-nowrap"><%= time_ago(latest.checked_at) %></span></p>
+          <% end %>
+        </div>
+        <i class="bi bi-chevron-right justify-self-end text-muted transition-transform group-open:rotate-90" aria-hidden="true"></i>
+      </summary>
+
+      <%= form_with model: target, url: admin_site_status_test_path(target.site, kind: target.kind), method: :post, class: "space-y-3 px-5 pb-5" do |form| %>
+        <div>
+          <%= form.label :url, "URL", class: "label" %>
+          <%= form.text_field :url, class: "input mt-1 font-mono", autocomplete: "off", spellcheck: false,
+                placeholder: target.irc? ? "ircs://irc.example.net:6697" : "https://" %>
+          <p class="hint mt-2">
+            <%= { "website" => "A GET to this page. An answer below 400 is up. A Cloudflare challenge counts as can't tell, so pick a page it doesn't cover.",
+                  "tracker" => "A GET to the announce URL with 32 x's where the passkey goes, so it reaches the tracker itself. An answer below 400 is up. Never put a real passkey here.",
+                  "irc" => "A TLS connection to each server behind this name. Sherlock waits for the first line, then quits. No nick, no sign-in." }.fetch(target.kind) %>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <% if error %>
+            <p class="text-sm text-down" role="alert"><%= error %></p>
+          <% elsif outcome %>
+            <p class="flex items-center gap-2 text-sm <%= { "up" => "text-up", "down" => "text-down" }.fetch(outcome.result, "text-ink-soft") %>" role="status">
+              <span class="inline-block size-2 rounded-full <%= StatusHelper::DOTS.fetch(outcome.result) %>" aria-hidden="true"></span><%= status_outcome(outcome) %>
+            </p>
+          <% end %>
+          <div class="ml-auto flex gap-2">
+            <%= form.submit "Test", class: "btn-secondary", data: { disable_with: "Testing…" } %>
+            <%= form.button "Save", type: :submit, name: "_method", value: "patch", class: "btn-primary",
+                  formaction: admin_site_status_target_path(target.site, target.kind), data: { turbo_frame: "_top" } %>
+          </div>
+        </div>
+      <% end %>
+    </details>
+
+    <div class="absolute top-5 right-14 flex h-11 items-center">
+      <%= button_to admin_site_status_target_path(target.site, target.kind), method: :patch, params: { status_target: { is_enabled: !target.is_enabled? } },
+            form_class: "inline-flex", form: { data: { turbo_frame: "_top" } }, class: "switch", role: "switch",
+            disabled: saved_url.nil? && !target.is_enabled?, aria: { checked: target.is_enabled?, label: "Check #{target.label}" },
+            title: saved_url ? nil : "Add a URL first" do %>
+        <span class="switch-thumb"></span>
+      <% end %>
+    </div>
+  </div>
+<% end %>

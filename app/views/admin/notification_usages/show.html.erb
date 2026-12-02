@@ -1,0 +1,24 @@
+<%= turbo_frame_tag "notification_usage" do %>
+  <ul class="space-y-5">
+    <% @usages.each do |notifier, usage| %>
+      <li>
+        <div class="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+          <span class="flex items-center gap-2 font-medium text-ink"><%= image_tag notifier::ICON, alt: "", class: "size-5" %><%= notifier::USAGE_LABEL %></span>
+          <% if usage.is_a?(Notifiers::Usage) %>
+            <span class="num text-ink-soft"><%= number_with_delimiter(usage.used) %> of <%= number_with_delimiter(usage.limit) %></span>
+          <% end %>
+        </div>
+        <% if usage.is_a?(Notifiers::Usage) %>
+          <% share = usage.limit.positive? ? [ usage.used * 100 / usage.limit, 100 ].min : 100 %>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-sunken" role="progressbar" aria-label="<%= notifier::USAGE_LABEL %>"
+               aria-valuemin="0" aria-valuemax="<%= usage.limit %>" aria-valuenow="<%= usage.used %>">
+            <div class="h-full rounded-full <%= if share >= 90 then "bg-down" elsif share >= 70 then "bg-warn" else "bg-up" end %>" style="width: <%= share %>%"></div>
+          </div>
+          <p class="hint mt-1.5"><%= notifier::USAGE_HINT %> Starts over in <%= distance_of_time_in_words_to_now(usage.resets_at) %>.</p>
+        <% else %>
+          <p class="hint mt-1.5 text-down"><%= usage.message %></p>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

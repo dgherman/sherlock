@@ -1,0 +1,66 @@
+<%# One way to get alerts, like Pushover or ntfy: its state, a test, and its own fields from _<kind>_fields. %>
+<%# locals: (kind:, notifier:, channel:) %>
+<li class="p-5">
+  <div class="flex flex-wrap items-center gap-4">
+    <%= image_tag notifier::ICON, alt: "", class: "size-9 shrink-0" %>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-2">
+        <h4 class="font-medium text-ink"><%= notifier::NAME %></h4>
+        <% if !notifier.configured? %>
+          <span class="tag-neutral">Not available</span>
+        <% elsif channel&.is_enabled? %>
+          <span class="tag-up">On</span>
+        <% elsif channel %>
+          <span class="tag-down">Stopped</span>
+        <% else %>
+          <span class="tag-neutral">Off</span>
+        <% end %>
+      </div>
+      <p class="hint">
+        <% if !notifier.configured? %>
+          <% if Current.user.is_admin? %>
+            Set <code class="font-mono text-xs"><%= notifier::ENV_VAR %></code> on the server and restart Sherlock to use it.
+          <% else %>
+            Not set up on this Sherlock.
+          <% end %>
+        <% elsif channel %>
+          <% if channel.ntfy? %>
+            <%= URI(channel.server_url).host %><%= " with a token" if channel.access_token %> ·
+          <% else %>
+            <%= channel.device ? "Device #{channel.device}" : "All devices" %> ·
+          <% end %>
+          <%= channel.last_delivered_at ? "last push #{time_ago_in_words(channel.last_delivered_at)} ago" : "nothing sent yet" %>
+        <% else %>
+          <%= notifier::DESCRIPTION %>
+        <% end %>
+      </p>
+    </div>
+    <% if channel && notifier.configured? %>
+      <%= button_to "Send test", settings_notifications_channel_test_path(kind), class: "btn-secondary" %>
+    <% end %>
+  </div>
+
+  <% if channel&.last_error %>
+    <p class="mt-4 rounded-lg border border-down/30 bg-down-soft px-4 py-3 text-sm text-down" role="alert"><%= channel.last_error %><%= " Save it again to start." unless channel.is_enabled? %></p>
+  <% end %>
+
+  <% if notifier.configured? %>
+    <details class="group mt-3 sm:pl-13" <%= "open" unless channel %>>
+      <summary class="link w-fit cursor-pointer list-none text-sm"><%= channel ? "Change" : "Set up #{notifier::NAME}" %></summary>
+      <div class="mt-3 max-w-xl">
+        <%= form_with url: settings_notifications_channel_path(kind), scope: :notification_channel, method: :patch, class: "space-y-4",
+              id: "#{kind}_channel_form", data: { "1p-ignore": true, lpignore: true, bwignore: true } do |form| %>
+          <%= render "settings/notifications/#{kind}_fields", form:, channel: %>
+        <% end %>
+        <%# Save sits outside its form, through form=, so Remove (a form of its own) can share the row. %>
+        <div class="mt-4 flex items-center gap-2">
+          <%= button_tag "Save", form: "#{kind}_channel_form", class: "btn-primary" %>
+          <% if channel %>
+            <%= button_to "Remove #{notifier::NAME}", settings_notifications_channel_path(kind), method: :delete, class: "btn-quiet text-down",
+                  form: { data: { turbo_confirm: "Remove #{notifier::NAME}? Its alerts stop until you add it again." } } %>
+          <% end %>
+        </div>
+      </div>
+    </details>
+  <% end %>
+</li>

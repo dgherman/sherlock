@@ -1,0 +1,127 @@
+<% content_for :title, "Status" %>
+<h1 class="heading mb-6 text-3xl">Status</h1>
+<%# One line per site, timed from the first of its checks to go down. %>
+<% if (down = @history.ongoing.group_by { _1.status_target.site }).any? %>
+  <div class="mb-3 space-y-1.5 rounded-lg border border-down/30 bg-down-soft px-4 py-3 text-sm text-down" role="alert">
+    <% down.each do |site, incidents| %>
+      <p class="flex items-center gap-2">
+        <span class="inline-block size-2 shrink-0 rounded-full bg-down" aria-hidden="true"></span>
+        <span><span class="font-medium"><%= site.name %> <%= incidents.map { _1.status_target.label.then { |label| label == "IRC" ? label : label.downcase } }.to_sentence %></span>
+          <%= incidents.one? ? "is" : "are" %> down · for <%= status_duration(Time.current - incidents.first.started_at) %></span>
+      </p>
+    <% end %>
+  </div>
+<% end %>
+
+<section class="card">
+  <% daily = @history.daily? %>
+  <% period_end = @history.latest? ? "now" : status_time(daily ? @history.ends_at - 1.day : @history.ends_at, daily) %>
+  <div class="flex flex-wrap items-center gap-3 border-b border-line p-5">
+    <h2 class="heading text-xl">Tracker status</h2>
+    <nav class="inline-flex items-center rounded-lg border border-line bg-surface p-0.5 text-sm whitespace-nowrap" aria-label="Range">
+      <% StatusHistory::RANGES.each_key do |range| %>
+        <%= link_to range, status_path(range:), class: [ "num rounded-md px-2 py-1 sm:px-2.5", range == @history.range ? active_range_class : "text-muted hover:text-ink" ],
+              aria: { current: ("true" if range == @history.range) } %>
+      <% end %>
+    </nav>
+    <nav class="flex items-center gap-1 text-sm text-muted" aria-label="Period">
+      <%= link_to status_path(range: @history.range, ends_at: @history.earlier.iso8601), class: "btn-quiet px-1.5", aria: { label: "Earlier" } do %><i class="bi bi-chevron-left"></i><% end %>
+      <span class="num"><%= status_time(@history.starts_at, daily) %> – <%= period_end %></span>
+      <% if @history.latest? %>
+        <span class="btn-quiet px-1.5 opacity-30" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>
+      <% else %>
+        <%= link_to status_path(range: @history.range, ends_at: @history.later.iso8601), class: "btn-quiet px-1.5", aria: { label: "Later" } do %><i class="bi bi-chevron-right"></i><% end %>
+      <% end %>
+    </nav>
+    <% if Current.user.is_admin? %>
+      <%= link_to admin_sites_path, class: "btn-secondary ml-auto" do %><i class="bi bi-plus-lg"></i> Add site<% end %>
+    <% end %>
+    <% if (enabled = @history.sites.flat_map { |_, strips| strips.map(&:target).select(&:is_enabled?) }).any? %>
+      <% up = enabled.count(&:up?) %>
+      <p class="flex w-full items-center gap-2 text-sm text-ink-soft">
+        <span class="inline-block size-2 rounded-full <%= if up == enabled.size then "bg-up" elsif enabled.any?(&:down?) then "bg-down" else "bg-line-strong" end %>" aria-hidden="true"></span>
+        <%= up == enabled.size ? "All #{enabled.size} checks up" : "#{up} of #{enabled.size} checks up" %>
+      </p>
+    <% end %>
+  </div>
+
+  <% if @history.sites.empty? %>
+    <p class="hint p-10 text-center">
+      <% if Current.user.is_admin? %>
+        No site is checked yet. Turn on a check on a site's page in <%= link_to "Sites", admin_sites_path, class: "link" %>.
+      <% else %>
+        No site is checked yet.
+      <% end %>
+    </p>
+  <% end %>
+
+  <div class="divide-y divide-line">
+    <% @history.sites.each do |site, strips| %>
+      <div class="p-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <% if Current.user.is_admin? %>
+            <%= link_to admin_site_path(site, anchor: "status-checks"), class: "flex items-center gap-2 font-medium hover:underline" do %><%= site_mark site %><%= site.name %><% end %>
+          <% else %>
+            <span class="flex items-center gap-2 font-medium"><%= site_mark site %><%= site.name %></span>
+          <% end %>
+          <% if (checked_at = @last_checked[site.id]) %>
+            <span class="text-xs text-muted">checked <%= time_ago_in_words(checked_at) %> ago</span>
+          <% end %>
+        </div>
+        <%# On a phone the bars keep their width and scroll together, starting at the latest bar. %>
+        <div class="grid grid-cols-[4.5rem_minmax(0,1fr)_4rem] gap-3 text-xs sm:grid-cols-[5rem_minmax(0,1fr)_6.5rem]">
+          <div class="space-y-1.5">
+            <% strips.each do |strip| %>
+              <span class="flex h-6 items-center justify-end gap-2 <%= strip.target.is_enabled? ? "text-ink-soft" : "text-muted" %>"><%= status_dot(strip.target) %><%= strip.target.label %></span>
+            <% end %>
+          </div>
+          <div class="flex flex-row-reverse max-sm:overflow-x-auto">
+            <div class="space-y-1.5 max-sm:w-max sm:flex-1">
+              <% strips.each do |strip| %>
+                <div class="flex gap-px"><% strip.buckets.each do |bucket| %><%= status_bar(bucket, daily) %><% end %></div>
+              <% end %>
+              <div class="num flex justify-between text-muted"><span><%= status_time(@history.starts_at, daily) %></span><span><%= period_end %></span></div>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <% strips.each do |strip| %>
+              <% if strip.uptime %>
+                <span class="num flex h-6 items-center justify-end text-ink-soft"><%= status_uptime(strip.uptime) %><span class="text-muted max-sm:hidden">&nbsp;· <%= @history.range %></span></span>
+              <% else %>
+                <span class="flex h-6 items-center justify-end text-muted" title="No checks yet">–</span>
+              <% end %>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</section>
+
+<% if (recent = @history.recent_incidents).any? %>
+  <section class="card mt-6 overflow-x-auto">
+    <h2 class="section-title border-b border-line p-5">Recent incidents</h2>
+    <div class="px-2"><table class="table">
+      <tbody>
+        <% recent.each do |incident| %>
+          <% target = incident.status_target %>
+          <tr>
+            <td><%= target.site.name %> <%= target.label %></td>
+            <td class="num">
+              <% if incident.ended_at %>
+                down <%= status_duration(incident.ended_at - incident.started_at) %>
+              <% else %>
+                <span class="flex items-center gap-2 text-down">
+                  <span class="relative flex size-2" aria-hidden="true"><span class="absolute inline-flex size-full rounded-full bg-down opacity-75 motion-safe:animate-ping"></span><span class="relative inline-flex size-2 rounded-full bg-down"></span></span>
+                  ongoing
+                </span>
+              <% end %>
+            </td>
+            <td class="num"><%= l(incident.started_at, format: "%b %-d %H:%M") %> – <%= incident.ended_at ? l(incident.ended_at, format: incident.ended_at.to_date == incident.started_at.to_date ? "%H:%M" : "%b %-d %H:%M") : "now" %></td>
+            <td class="text-muted"><%= incident.reason %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table></div>
+  </section>
+<% end %>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="<%= Current.user&.theme || "system" %>">
+  <head>
+    <%= render "shared/head", brand: "WhatStatus" %>
+  </head>
+  <body class="min-h-screen">
+    <header class="topbar">
+      <div class="flex h-full items-center gap-2 px-3 sm:gap-4 sm:px-4">
+        <%= link_to "WhatStatus", whatstatus_root_path, class: "text-[19px] font-bold tracking-tight" %>
+        <nav class="ml-auto flex items-center gap-1">
+          <%= link_to "About", whatstatus_about_path, class: "topbar-link" %>
+          <%= link_to "Sign in to Sherlock →", new_session_url(host: Rails.configuration.x.app_host), class: "topbar-link whitespace-nowrap" %>
+        </nav>
+      </div>
+    </header>
+    <main class="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+      <%= yield %>
+    </main>
+    <%= render "shared/footer", about: whatstatus_about_path %>
+  </body>
+</html>

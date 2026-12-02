@@ -1,0 +1,16 @@
+<%# locals: (form:, channel:) %>
+<div>
+  <%= form.label :credential, "User key", class: "label" %>
+  <%= render "shared/secret_field", form:, field: :credential, class: "mt-1", required: channel.nil?, maxlength: 30,
+        placeholder: "•" * 30 %>
+  <p class="hint mt-1">
+    On the front page of <%= link_to "pushover.net", "https://pushover.net", class: "link", target: "_blank", rel: "noopener" %> once you sign in.
+    It's encrypted and never shown again<%= ". Leave it empty to keep the saved one" if channel %>.
+  </p>
+</div>
+<div>
+  <%= form.label :device, "Device", class: "label" %>
+  <%= form.text_field :device, value: channel&.device, maxlength: 25, autocomplete: "off", spellcheck: false, autocapitalize: "none",
+        placeholder: "All devices", class: "input mt-1", data: { "1p-ignore": true, lpignore: true, bwignore: true, form_type: "other" } %>
+  <p class="hint mt-1">Leave it empty to get alerts on every device.</p>
+</div>

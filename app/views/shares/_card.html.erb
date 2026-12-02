@@ -1,0 +1,100 @@
+<%# A share card: the title, period and buffer gained on the left, the trackers in a box on the right. %>
+<% width, height = SharesController::WIDTH, SharesController::HEIGHT %>
+<% style = SharesHelper::CARD_STYLES[style] %>
+<% box = style[:box] %>
+<% rows_style = style.merge(box) %>
+<% pad = 64 %>
+<% trackers = recap.trackers %>
+<% headline = human_bytes(recap.buffer, signed: true) %>
+<% from, to = recap.started_at.in_time_zone, recap.ended_at.in_time_zone %>
+<% title_lines = title.present? ? word_wrap(title, line_width: 22).lines.map(&:strip) : [] %>
+<%# Both columns run from pad to height - pad: the first line's cap height and the footer's baseline on
+    the left, the box on the right. A baseline sits 0.73 of the font size below the top of its capitals. %>
+<% period_baseline = title_lines.any? ? pad + 28 + title_lines.size * 46 : pad + 20 %>
+<% total_baseline = height - pad - 52 %>
+<% box_x, box_y = 568, pad %>
+<% box_width, box_height = width - pad - box_x, height - 2 * pad %>
+<% head = box[:head] ? 44 : 0 %>
+<% rows_x, rows_y, rows_width = box_x + 24, box_y + head + 8, box_width - 48 %>
+<% row_height = (box_height - head - 16).fdiv(trackers.size) %>
+<%# A few trackers get a wide chart each; many get one line each. %>
+<% layout = if trackers.size <= 3 then :tall elsif row_height >= 64 then :normal else :dense end %>
+<% value_width = layout == :dense ? 120 : 150 %>
+<% spark_x = rows_x + rows_width - value_width - 126 %>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 <%= width %> <%= height %>" width="<%= width %>" height="<%= height %>"
+     font-family="Inter, sans-serif" role="img" aria-label="<%= headline %> buffer gained from <%= l(from, format: "%-d %b %Y") %> to <%= l(to, format: "%-d %b %Y") %>"
+     class="h-auto w-full rounded-lg border border-line" data-share-target="card">
+  <style><%= card_font_face %></style>
+  <defs>
+    <%= card_sherlock_symbol %>
+    <%# Small Sherlocks on a staggered grid, like a monogram wallpaper. %>
+    <pattern id="sherlocks" width="76" height="76" patternUnits="userSpaceOnUse">
+      <use href="#sherlock" x="8" y="8" width="22" height="21" fill="<%= style[:ink] %>"/>
+      <use href="#sherlock" x="46" y="46" width="22" height="21" fill="<%= style[:ink] %>"/>
+    </pattern>
+    <%# The pattern fades out towards the headline, so it never sits behind the numbers. %>
+    <linearGradient id="pattern-fade" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/><stop offset="0.7" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="pattern-mask"><rect width="<%= width %>" height="<%= height %>" fill="url(#pattern-fade)"/></mask>
+    <filter id="lift"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-opacity="0.45"/></filter>
+  </defs>
+
+  <rect width="<%= width %>" height="<%= height %>" fill="<%= style[:canvas] %>"/>
+  <% if style[:image] %>
+    <image href="<%= card_image(style[:image]) %>" width="<%= width %>" height="<%= height %>" preserveAspectRatio="xMidYMid slice"/>
+  <% end %>
+  <%# Darkens a light photo enough for the headline to read on it. %>
+  <% if style[:shade] %><rect width="<%= width %>" height="<%= height %>" fill="#000000" fill-opacity="<%= style[:shade] %>"/><% end %>
+  <% if style[:pattern] %>
+    <rect width="<%= width %>" height="<%= height %>" fill="url(#sherlocks)" fill-opacity="<%= style[:pattern] %>" mask="url(#pattern-mask)"/>
+  <% end %>
+
+  <% title_lines.each_with_index do |line, index| %>
+    <text x="<%= pad %>" y="<%= pad + 28 + index * 46 %>" font-size="38" font-weight="650" fill="<%= style[:ink] %>"><%= line %></text>
+  <% end %>
+  <text x="<%= pad %>" y="<%= period_baseline %>" font-size="28" font-weight="500" fill="<%= style[:soft] %>"><%= card_period(from, to) %></text>
+
+  <text x="<%= pad %>" y="<%= total_baseline - 80 %>" font-size="22" fill="<%= style[:muted] %>">Buffer gained</text>
+  <text x="<%= pad %>" y="<%= total_baseline %>" font-size="78" font-weight="650" letter-spacing="-1.5" fill="<%= card_change_color(recap.buffer, style) %>"><%= headline %></text>
+
+  <use href="#sherlock" x="<%= pad %>" y="<%= height - pad - 19 %>" width="23" height="22" fill="<%= style[:muted] %>"/>
+  <text x="<%= pad + 32 %>" y="<%= height - pad %>" font-size="18" fill="<%= style[:muted] %>">Tracked with Sherlock</text>
+
+  <%= tag.rect x: box_x, y: box_y, width: box_width, height: box_height, rx: box[:radius], fill: box[:fill],
+        stroke: box[:border], "stroke-width": (2 if box[:border]), filter: ("url(#lift)" if box[:is_lifted]) %>
+  <% if box[:head] %>
+    <%= tag.rect x: box_x, y: box_y, width: box_width, height: head, fill: box[:head], stroke: box[:border], "stroke-width": (2 if box[:border]) %>
+    <text x="<%= rows_x %>" y="<%= box_y + 29 %>" font-size="20" font-weight="600" fill="<%= box[:head_ink] %>">Trackers</text>
+  <% end %>
+
+  <% trackers.each_with_index do |tracker, index| %>
+    <% top = rows_y + index * row_height %>
+    <% middle = top + row_height / 2 %>
+    <% site = tracker.connection.site %>
+    <% ratio = tracker.ratio_from && tracker.ratio_to ? "Ratio #{format("%.2f", tracker.ratio_from)} → #{format("%.2f", tracker.ratio_to)}" : "#{human_bytes(tracker.uploaded)} up" %>
+    <% gained = human_bytes(tracker.buffer, signed: true) %>
+    <% gained_color = card_change_color(tracker.buffer, rows_style) %>
+    <% if index.positive? %><line x1="<%= rows_x %>" x2="<%= rows_x + rows_width %>" y1="<%= top %>" y2="<%= top %>" stroke="<%= rows_style[:line] %>" stroke-width="2"/><% end %>
+    <% case layout %>
+    <% when :tall %>
+      <%= card_site_mark site, x: rows_x, y: top + 18, size: 40, theme: rows_style %>
+      <text x="<%= rows_x + 56 %>" y="<%= top + 36 %>" font-size="24" fill="<%= rows_style[:ink] %>"><%= site.display_name %></text>
+      <text x="<%= rows_x + 56 %>" y="<%= top + 58 %>" font-size="17" fill="<%= rows_style[:muted] %>"><%= ratio %></text>
+      <text x="<%= rows_x + rows_width %>" y="<%= top + 49 %>" text-anchor="end" font-size="30" font-weight="500" fill="<%= gained_color %>"><%= gained %></text>
+      <%= card_sparkline tracker.series, x: rows_x, y: top + 80, width: rows_width, height: row_height - 100, theme: rows_style %>
+    <% when :normal %>
+      <% mark = [ row_height * 0.5, 44 ].min.round %>
+      <%= card_site_mark site, x: rows_x, y: middle - mark / 2, size: mark, theme: rows_style %>
+      <text x="<%= rows_x + mark + 16 %>" y="<%= middle - 4 %>" font-size="24" fill="<%= rows_style[:ink] %>"><%= site.display_name %></text>
+      <text x="<%= rows_x + mark + 16 %>" y="<%= middle + 22 %>" font-size="18" fill="<%= rows_style[:muted] %>"><%= ratio %></text>
+      <%= card_sparkline tracker.series, x: spark_x, y: middle - row_height * 0.28, width: 110, height: row_height * 0.56, theme: rows_style %>
+      <text x="<%= rows_x + rows_width %>" y="<%= middle + 9 %>" text-anchor="end" font-size="26" fill="<%= gained_color %>"><%= gained %></text>
+    <% else %>
+      <%= card_site_mark site, x: rows_x, y: middle - 13, size: 26, theme: rows_style %>
+      <text x="<%= rows_x + 40 %>" y="<%= middle + 7 %>" font-size="20" fill="<%= rows_style[:ink] %>"><%= site.display_name %></text>
+      <%= card_sparkline tracker.series, x: spark_x, y: middle - row_height * 0.25, width: 110, height: row_height * 0.5, theme: rows_style %>
+      <text x="<%= rows_x + rows_width %>" y="<%= middle + 7 %>" text-anchor="end" font-size="20" fill="<%= gained_color %>"><%= gained %></text>
+    <% end %>
+  <% end %>
+</svg>

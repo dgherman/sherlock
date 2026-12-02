@@ -1,0 +1,7 @@
+<%# Onboarding and Settings → Account. Private until the user picks the leaderboard. %>
+<div class="grid gap-2 sm:grid-cols-2">
+  <label class="choice items-start"><%= form.radio_button :is_on_leaderboard, false, class: "mt-0.5", data: local_assigns[:data] %>
+    <span class="whitespace-normal"><i class="bi bi-lock text-muted"></i> Private <span class="hint block">Only you see your stats.</span></span></label>
+  <label class="choice items-start"><%= form.radio_button :is_on_leaderboard, true, class: "mt-0.5", data: local_assigns[:data] %>
+    <span class="whitespace-normal"><i class="bi bi-trophy text-muted"></i> On the leaderboard <span class="hint block">Users on the same tracker see your username, upload, download and net upload.</span></span></label>
+</div>
