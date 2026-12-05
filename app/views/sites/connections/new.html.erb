@@ -12,6 +12,22 @@
       <%= render "connections/profile_form", sites: [ @site ], claim:, error: @check_error || @error,
             profile_path: site_profile_path(@site), check_path: site_check_path(@site),
             continue: button_to("Add #{@site.name}", site_connection_path(@site), class: "btn-primary") %>
+    <% elsif @site.reported_by?(Current.user) %>
+      <div class="mb-6 space-y-3 text-ink-soft">
+        <p>Sherlock doesn't take your <%= @site.name %> <%= @site.passkey_credential? ? "passkey" : "key" %> here. Instead, a small user script in your own browser reads your stats on <%= @site.name %> while you're signed in, and sends them here. Sherlock never contacts <%= @site.name %>, and never sees your password, cookies or passkey.</p>
+        <p>Updates only arrive while you browse <%= @site.name %>, so your charts have gaps on days you don't. Your browser could change the numbers before sending them, so they're marked self-reported and stay off the leaderboard.</p>
+      </div>
+      <details class="card mb-6 p-4 text-sm">
+        <summary class="cursor-pointer font-medium">What the script sends</summary>
+        <p class="hint mt-2">Your <%= @site.name %> username and user ID, and the stats <%= @site.name %> shows you that Sherlock charts, like upload, download, ratio and bonus points.<% if @site.user_script_history? %> If you choose to import it, also the history on your stats tab: upload, download and bonus points over time.<% end %> Nothing else, and only to this Sherlock. Your <%= @site.name %> passkey and cookies never leave your browser.</p>
+      </details>
+      <div class="card p-5">
+        <%= render "user_scripts/setup", site: @site, continue: site_connection_path(@site) %>
+      </div>
+      <% if Current.user.waiting_sites.include?(@site) %>
+        <p class="hint mt-4">Sherlock is waiting for the script's first update from <%= @site.name %>.</p>
+        <%= button_to "Stop waiting", site_pending_connection_path(@site), method: :delete, class: "btn-quiet mt-1" %>
+      <% end %>
     <% else %>
       <%= render "connections/key_form", site: @site, error: @error, url: site_connection_path(site_slug: @site.slug), method: :post %>
     <% end %>

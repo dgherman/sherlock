@@ -1,0 +1,40 @@
+<%# Above every signed-in page while the member has a tracker the user script reads, or one waiting for its
+    first update: asks to set the script up when this browser doesn't run it, like on a new computer, or
+    to update an old copy. Like the setup steps, the script finds this element, links the browser and
+    shows what applies (show.js.erb, link). Without the script nothing marks it, so
+    user_script_prompt_controller.js shows the first banner after a moment. Closing either lasts in this
+    browser, the update banner until the next version. Both slide in over the page. %>
+<%# locals: (sites:) %>
+<div id="sherlock-user-script" data-token="<%= Current.user.user_script_token! %>" data-sites="<%= Site.reported_by(Current.user).map(&:slug).join(",") %>" data-version="<%= user_script_version %>"
+     data-controller="user-script-prompt" data-user-script-prompt-version-value="<%= user_script_version %>">
+  <span data-user-script-linked hidden data-user-script-prompt-target="linked"></span>
+  <%# Floats under the top bar, so showing it doesn't move the page. %>
+  <div class="fixed inset-x-4 top-topbar z-40 mt-3 flex flex-col gap-2 md:left-auto md:w-md">
+    <div class="slide-down flex flex-wrap items-start justify-between gap-x-4 gap-y-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm shadow-lg" role="status" hidden data-user-script-prompt-target="banner">
+      <div class="flex gap-2.5">
+        <i class="bi bi-puzzle text-base text-accent" aria-hidden="true"></i>
+        <div>
+          <p class="font-medium text-ink">This browser doesn't send your <%= sites.map(&:name).to_sentence %> stats</p>
+          <p class="text-ink-soft">The user script isn't installed here. Updates only come from browsers that have it.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" class="btn-quiet cursor-pointer" data-action="user-script-prompt#dismiss" title="Don't show this again in this browser">Dismiss</button>
+        <%= link_to "Install the script", settings_user_script_path, class: "btn-secondary" %>
+      </div>
+    </div>
+    <div class="slide-down flex flex-wrap items-start justify-between gap-x-4 gap-y-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm shadow-lg" role="status" hidden data-user-script-outdated data-user-script-prompt-target="update">
+      <div class="flex gap-2.5">
+        <i class="bi bi-arrow-up-circle text-base text-accent" aria-hidden="true"></i>
+        <div>
+          <p class="font-medium text-ink">There's a newer user script</p>
+          <p class="text-ink-soft">Your script manager updates it on its own within a day, or you can update it now.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" class="btn-quiet cursor-pointer" data-action="user-script-prompt#dismissUpdate" title="Don't show this again until the next version">Dismiss</button>
+        <%= link_to "Update", settings_user_script_path, class: "btn-secondary" %>
+      </div>
+    </div>
+  </div>
+</div>

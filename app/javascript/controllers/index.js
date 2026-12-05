@@ -37,6 +37,9 @@ application.register("scroll-top", ScrollTopController)
 import ShareController from "./share_controller"
 application.register("share", ShareController)
 
+import SidebarController from "./sidebar_controller"
+application.register("sidebar", SidebarController)
+
 import SortableController from "./sortable_controller"
 application.register("sortable", SortableController)
 
@@ -48,3 +51,12 @@ application.register("time-zone", TimeZoneController)
 
 import ToastController from "./toast_controller"
 application.register("toast", ToastController)
+
+import TrackerSetupController from "./tracker_setup_controller"
+application.register("tracker-setup", TrackerSetupController)
+
+import UserScriptInstallController from "./user_script_install_controller"
+application.register("user-script-install", UserScriptInstallController)
+
+import UserScriptPromptController from "./user_script_prompt_controller"
+application.register("user-script-prompt", UserScriptPromptController)

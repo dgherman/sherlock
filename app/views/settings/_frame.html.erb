@@ -3,6 +3,7 @@
 <div class="flex flex-col gap-6 md:flex-row">
   <nav class="flex shrink-0 gap-0.5 overflow-x-auto md:w-44 md:flex-col" aria-label="Settings">
     <% [ [ "Trackers", settings_connections_path, "hdd-stack" ], ([ "qui", settings_qui_connections_path, "arrow-left-right" ] if Integration.qui.available_to?(Current.user)),
+         ([ "User script", settings_user_script_path, "puzzle" ] if Site.reported_by(Current.user).any? || Current.user.connections.any?(&:reported?)),
          [ "Preferences", edit_settings_preferences_path, "sliders" ], [ "Notifications", settings_notifications_path, "bell" ],
          [ "Invites", settings_invites_path, "envelope-paper" ],
          [ "Account", settings_account_path, "person" ], [ "Data", settings_data_path, "database" ],

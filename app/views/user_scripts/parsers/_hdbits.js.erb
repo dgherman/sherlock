@@ -1,0 +1,37 @@
+      // The header on every page links the member's profile from .curuser-stats, and the head's RSS link
+      // carries their passkey. The script asks HDBits' own API with them, from hdbits.org, the same request
+      // Engines::Hdbits sends with a passkey a member gave Sherlock. The passkey only goes to HDBits: what
+      // reaches Sherlock is the account id and the numbers.
+      async collect() {
+        const link = document.querySelector(".curuser-stats a[href*='userdetails.php?id=']")
+        if (!link) return
+
+        const passkey = this.passkey(document) || this.passkey(await fetchPage("/"))
+        if (!passkey) throw new Error("Couldn't find your passkey on HDBits.")
+
+        const username = link.textContent.trim()
+        const response = await fetch("/api/user", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ username, passkey }),
+        })
+        if (!response.ok) throw new Error(`HDBits answered ${response.status}.`)
+
+        const body = await response.json()
+        if (body.status !== 0) throw new Error(`HDBits refused the request (status ${body.status}).`)
+
+        const { id, uploaded, downloaded, bonus } = body.data
+        return {
+          userId: String(id),
+          username,
+          stats: {
+            uploaded, downloaded,
+            ratio: downloaded > 0 ? (uploaded / downloaded).toFixed(4) : null,
+            bonus_points: bonus == null ? null : String(bonus),
+            required_ratio: null, seeding: null, leeching: null, snatched: null, hit_and_runs: null, user_class: null,
+            uploads: null, forum_posts: null, torrent_comments: null,
+          },
+        }
+      },
+      passkey: (doc) => doc.querySelector("link[href*='passkey=']")?.getAttribute("href").match(/passkey=([0-9a-f]{32})/i)?.[1],

@@ -6,3 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :api_key, :credential, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc
 ]
+
+# User script reports name the member's tracker account. Kept out of the log like their tracker key; the
+# exact match on user_id leaves ids such as invited_by_user_id readable.
+Rails.application.config.filter_parameters += [ :username, /\Auser_id\z/ ]

@@ -1,0 +1,92 @@
+<%# Setting up the user script, for one tracker on its connect page, or for all of them in Settings → User
+    script. The token and the script's current version sit in the page for the script: every browser with
+    the script installed that opens this page links itself, and shows which steps are done (show.js.erb,
+    link). `continue` is where onboarding goes next, as a quieter button until this browser is linked. %>
+<%# locals: (site: nil, continue: nil) %>
+<% content_for :user_script_setup, true %>
+<%# Each browser icon links to the manager's page for that browser where it has one, like Tampermonkey's
+    for Safari, which is an App Store download rather than an extension store. %>
+<% tampermonkey = ->(browser) { "https://www.tampermonkey.net/index.php?browser=#{browser}&locale=en" } %>
+<% managers = [
+     [ "Tampermonkey", "https://www.tampermonkey.net/", %w[Chrome Firefox Edge Safari].index_with { tampermonkey.(_1.downcase) }, "tampermonkey.png" ],
+     [ "Violentmonkey", "https://violentmonkey.github.io/", %w[Chrome Firefox Edge].index_with(nil), "violentmonkey.svg" ],
+     [ "Greasemonkey", "https://addons.mozilla.org/firefox/addon/greasemonkey/", %w[Firefox].index_with(nil), "greasemonkey.svg" ]
+   ] %>
+<% reported = Site.reported_by(Current.user) %>
+<div id="sherlock-user-script" data-controller="user-script-install" data-token="<%= Current.user.user_script_token! %>" data-sites="<%= reported.map(&:slug).join(",") %>" data-version="<%= user_script_version %>">
+<% if (unapproved = (site ? [ site ] : reported).reject(&:is_user_script_approved?)).any? %>
+  <p class="mb-5 flex gap-2 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-ink"><i class="bi bi-info-circle text-warn" aria-hidden="true"></i>Check <%= unapproved.map { "#{_1.name}'s" }.to_sentence %> rules on user scripts before you install it.</p>
+<% end %>
+<ol class="space-y-6 text-sm">
+  <li>
+    <p class="flex items-center gap-1.5 font-medium text-ink"><span data-user-script-missing>1.</span><i class="bi bi-check-circle-fill text-up" aria-hidden="true" data-user-script-linked hidden></i>Install a user script manager</p>
+    <p class="hint mt-1" data-user-script-linked hidden><span data-user-script-manager>A user script manager</span> is installed in this browser.</p>
+    <div data-user-script-missing>
+      <p class="hint mt-1">A browser extension that runs small scripts on the sites you pick. Skip this if you have one.</p>
+      <ul class="mt-2 grid gap-2 sm:grid-cols-3">
+        <% managers.each do |name, url, browsers, icon| %>
+          <li>
+            <div class="card flex h-full items-center gap-3 p-3">
+              <%= link_to url, target: "_blank", rel: "noopener noreferrer", tabindex: -1, aria: { hidden: true } do %>
+                <%= image_tag "user_script_managers/#{icon}", alt: "", class: "size-8 shrink-0 object-contain" %>
+              <% end %>
+              <span class="min-w-0">
+                <%= link_to name, url, class: "block font-medium text-ink hover:text-accent", target: "_blank", rel: "noopener noreferrer" %>
+                <span class="mt-1 flex gap-1.5 text-sm text-muted">
+                  <% browsers.each do |browser, browser_url| %>
+                    <% if browser_url %>
+                      <%= link_to browser_url, class: "hover:text-accent", title: "#{name} for #{browser}", target: "_blank", rel: "noopener noreferrer" do %><i class="bi bi-browser-<%= browser.downcase %>" aria-hidden="true"></i><span class="sr-only"><%= name %> for <%= browser %></span><% end %>
+                    <% else %>
+                      <i class="bi bi-browser-<%= browser.downcase %>" title="<%= browser %>" aria-label="<%= browser %>"></i>
+                    <% end %>
+                  <% end %>
+                </span>
+              </span>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+      <p class="hint mt-2">In Chrome and Edge, also open the extension's details and turn on Allow User Scripts.</p>
+    </div>
+  </li>
+  <li>
+    <p class="flex items-center gap-1.5 font-medium text-ink"><span data-user-script-unfinished>2.</span><i class="bi bi-check-circle-fill text-up" aria-hidden="true" data-user-script-current hidden></i>Install Sherlock's user script</p>
+    <% hosts = Site.where(is_user_script_supported: true).order(:name).map(&:host) %>
+    <p class="hint mt-1" data-user-script-unfinished>Your manager shows the script and asks before installing it. It runs only on <%= hosts.to_sentence %> and this Sherlock. One script covers every tracker, so skip this if you installed it for another one.</p>
+    <p class="hint mt-1" data-user-script-current hidden>Installed in this browser.</p>
+    <p class="hint mt-1" data-user-script-outdated hidden>Installed, but there's a newer version.</p>
+    <div class="mt-2 flex flex-wrap items-center gap-3">
+      <%= link_to user_script_url, class: "btn-primary", data: { turbo: false, action: "user-script-install#open", user_script_missing: "" } do %><i class="bi bi-download"></i> Install user script<% end %>
+      <%= link_to user_script_url, class: "btn-primary", hidden: true, data: { turbo: false, action: "user-script-install#open", user_script_outdated: "" } do %><i class="bi bi-arrow-up-circle"></i> Update user script<% end %>
+      <%= link_to "View the script", user_script_source_path, class: "link", target: "_blank" %>
+    </div>
+  </li>
+  <li>
+    <p class="flex items-center gap-1.5 font-medium text-ink"><span data-user-script-missing>3.</span><i class="bi bi-check-circle-fill text-up" aria-hidden="true" data-user-script-linked hidden></i>Link this browser</p>
+    <div class="mt-1">
+      <p class="hint" data-user-script-missing>Not linked yet. Reload this page once the script is installed.</p>
+      <p class="hint" data-user-script-linked hidden>This browser is linked. Opening Sherlock links it again if it ever gets unlinked, and signing out unlinks it.</p>
+    </div>
+  </li>
+  <li>
+    <% name = site&.name || "your trackers" %>
+    <p class="flex items-center gap-1.5 font-medium text-ink"><span>4.</span>Browse <%= name %></p>
+    <p class="hint mt-1">While you're signed in there, the script reads your profile at most once an hour and sends your stats here. A short message there says when it did, or why it couldn't.<% if site&.user_script_history? %> If you have a stats tab on your profile, it also offers to import its history.<% end %></p>
+  </li>
+</ol>
+<% if continue %>
+  <div class="mt-6 flex flex-wrap gap-2">
+    <%= button_to "Continue", continue, class: "btn-primary", form: { hidden: true, data: { user_script_linked: "" } } %>
+    <%= button_to "Continue without it for now", continue, class: "btn-secondary", form: { data: { user_script_missing: "" } } %>
+  </div>
+<% end %>
+<%# Shown when this tab comes back after the install or update button opened the script in another tab. %>
+<dialog class="m-auto w-full max-w-sm rounded-xl border border-line bg-surface p-5 text-ink shadow-lg backdrop:bg-ink/30" data-user-script-install-target="dialog" aria-labelledby="user-script-reload-title">
+  <h2 id="user-script-reload-title" class="font-medium">Installed the script?</h2>
+  <p class="hint mt-1">Reload this page to check. Your script manager only runs the script on pages opened after it was installed.</p>
+  <div class="mt-4 flex justify-end gap-2">
+    <button type="button" class="btn-secondary" data-action="user-script-install#dismiss">Not yet</button>
+    <button type="button" class="btn-primary" data-action="user-script-install#reload" autofocus>Reload</button>
+  </div>
+</dialog>
+</div>

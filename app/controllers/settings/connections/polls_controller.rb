@@ -2,7 +2,9 @@ class Settings::Connections::PollsController < Settings::Connections::BaseContro
   rate_limit to: 5, within: 1.minute, with: -> { redirect_back_or_to settings_connections_path, alert: "Too many tests. Wait a minute and try again." }
 
   def create
-    if !@connection.updatable_now?
+    if @connection.reported?
+      return redirect_back_or_to settings_connection_path(@connection), notice: "#{@connection.site.name} updates come from the user script in your browser."
+    elsif !@connection.updatable_now?
       return redirect_back_or_to settings_connection_path(@connection), notice: "Sherlock reads #{@connection.site.name} profiles once an hour."
     elsif @connection.recently_polled?
       return redirect_back_or_to settings_connection_path(@connection), notice: "#{@connection.site.name} was updated #{helpers.time_ago_in_words(@connection.polled_at)} ago. Try again later."

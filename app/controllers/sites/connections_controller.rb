@@ -12,6 +12,8 @@ class Sites::ConnectionsController < ApplicationController
   end
 
   def create
+    return finish_user_script if @site.reported_by?(Current.user)
+
     connection = @site.instance_key? ? connect_profile : Connection.connect!(user: Current.user, site: @site, api_key: @site.credential_from(params.expect(connection: [ :api_key, :username ])))
     dequeue_tracker(@site.slug)
     redirect_to next_tracker_path, notice: "Connected to #{@site.display_name} as #{connection.external_username}."
@@ -23,6 +25,14 @@ class Sites::ConnectionsController < ApplicationController
   private
     def set_site
       @site = Site.available_to(Current.user).find_by!(slug: params[:site_slug])
+    end
+
+    # The tracker is added when the script sends its first update, which may be in the next minute or the
+    # next week. Until then it waits in the sidebar, so the member finds the setup again.
+    def finish_user_script
+      Current.user.pending_connections.find_or_create_by!(site: @site) unless Current.user.connections.exists?(site: @site)
+      dequeue_tracker(@site.slug)
+      redirect_to next_tracker_path, notice: "#{@site.display_name} shows up once the script sends your first update."
     end
 
     def connect_profile

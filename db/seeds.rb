@@ -19,6 +19,9 @@ SITES = [
   {
     slug: "hdbits", name: "HDBits", short_name: "HDB", engine: "hdbits", tier: "supported", credential_kind: "passkey",
     base_url: "https://hdbits.org", tracker_hosts: [ "hdbits.org" ], api_key_url: "https://hdbits.org/",
+    # Members can also use the user script, which asks HDBits' API from their browser with a passkey it
+    # reads there, so the passkey never reaches Sherlock (app/views/user_scripts/parsers/_hdbits.js.erb).
+    is_user_script_supported: true,
     credential_warning: "HDBits has no API key, only the passkey from your torrents. Anyone holding it can download as you, so only give it to a Sherlock whose admin you trust.",
     key_instructions: "Your passkey is on your HDBits profile page. Sherlock needs it together with your username. It's the same passkey as in your torrents, so only use it on a Sherlock whose admin you trust."
   },
@@ -43,7 +46,14 @@ SITES = [
     base_url: "https://animebytes.tv", api_key_url: "https://animebytes.tv/user.php?action=edit",
     key_instructions: "Your API key is in your account settings. Sherlock also needs your username, since the API doesn't report it."
   },
-  { slug: "passthepopcorn", name: "PassThePopcorn", short_name: "PTP", tier: "unsupported", unsupported_reason: "Not supported yet." },
+  # Sherlock holds no PassThePopcorn key and never asks it anything: the user script reads the member's own
+  # profile in their browser (app/views/user_scripts/parsers/_passthepopcorn.js.erb).
+  {
+    slug: "passthepopcorn", name: "PassThePopcorn", short_name: "PTP", engine: "user_script", tier: "beta", is_required_ratio_supported: true,
+    base_url: "https://passthepopcorn.me", key_owner: "user_script", is_user_script_supported: true,
+    # PassThePopcorn's staff approved the script, so its setup doesn't ask members to check the rules.
+    is_user_script_approved: true
+  },
   {
     slug: "gazellegames", name: "GazelleGames", short_name: "GGn", engine: "gazellegames", tier: "supported", is_required_ratio_supported: true,
     base_url: "https://gazellegames.net", tracker_hosts: [ "gazellegames.net" ], api_key_url: "https://gazellegames.net/user.php?action=edit",
@@ -77,9 +87,12 @@ SITES.each do |attributes|
   # Who may use a tracker is the admin's choice in /admin, so seeds only set it for a new site. Most
   # trackers don't let members hand their key to another server, so every tracker starts off. The admin
   # turns on the ones they use, in the setup on their dashboard or in /admin.
-  site.availability = "off" if site.new_record?
+  # A tracker that was unsupported counts as new: its availability never mattered, and is still the old
+  # column default, everyone.
+  site.availability = "off" if site.new_record? || (site.unsupported? && attributes[:tier] != "unsupported")
   site.update!({ engine: nil, base_url: nil, api_key_url: nil, key_instructions: nil, unsupported_reason: nil, credential_kind: "api_key",
-    credential_warning: nil, tracker_hosts: [], privacy_settings_url: nil, privacy_hint: nil, is_required_ratio_supported: false }.merge(attributes))
+    credential_warning: nil, tracker_hosts: [], privacy_settings_url: nil, privacy_hint: nil, is_required_ratio_supported: false,
+    is_user_script_supported: false, is_user_script_approved: false }.merge(attributes))
 end
 
 # Where status checks look unless the admin set another URL. The website is base_url unless named here.

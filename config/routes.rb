@@ -33,6 +33,8 @@ Rails.application.routes.draw do
     scope module: :sites do
       resource :profile, only: %i[create destroy]
       resource :check, only: :create
+      # A tracker set up with the user script, waiting for its first update.
+      resource :pending_connection, only: :destroy, path: "waiting"
     end
   end
 
@@ -59,6 +61,7 @@ Rails.application.routes.draw do
         resource :color, only: :update
         resource :pause, only: %i[create destroy]
         resource :inclusion, only: %i[create destroy]
+        resource :history_import, only: %i[create destroy]
         resource :poll, only: :create
         resource :check, only: :create
       end
@@ -73,6 +76,9 @@ Rails.application.routes.draw do
         resource :test, only: :create, controller: "notification_tests"
       end
     end
+    # Setting up the user script, and unlinking every browser it was linked in.
+    resource :user_script, only: :show, path: "user-script"
+    resource :user_script_token, only: :destroy
     resource :developer, only: :show, controller: "developer" do
       resource :metrics_token, only: %i[create destroy]
     end
@@ -127,6 +133,14 @@ Rails.application.routes.draw do
   namespace :users do
     resource :metrics, only: :show
   end
+
+  # User scripts that read trackers Sherlock can't ask itself, in the member's browser, and where they
+  # send what they read. The token in the request says whose, so the path has no id.
+  get "user-scripts/sherlock.user.js" => "user_scripts#show", as: :user_script, format: false
+  get "user-scripts/sherlock.js" => "user_scripts#show", as: :user_script_source, format: false, defaults: { source: true }
+  post "user-scripts/reports" => "user_scripts/reports#create", as: :user_script_reports
+  post "user-scripts/history" => "user_scripts/histories#create", as: :user_script_history
+  post "user-scripts/history/decline" => "user_scripts/histories#decline", as: :decline_user_script_history
 
   # Sherlock's own metrics, for our Prometheus on the private network. Anyone else gets a 404.
   # Checks the direct peer, not request.ip, and refuses anything that came through the public proxy,

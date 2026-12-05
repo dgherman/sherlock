@@ -1,0 +1,306 @@
+// ==UserScript==
+// @name         Sherlock (<%= request.host %>)
+// @namespace    <%= request.base_url %>
+// @version      <%= user_script_version %>
+// @author       whatstatus
+// @description  Sends your stats from <%= @sites.map(&:name).to_sentence %> to your account on <%= request.host %> at most once an hour, read on those sites while you browse.
+// @icon         <%= request.base_url %>/favicon.png
+<% @sites.each do |site| %>
+// @match        <%= site.base_url %>/*
+<% end %>
+// @match        <%= request.scheme %>://<%= request.host %>/*
+// @connect      <%= request.host %>
+// @grant        GM.getValue
+// @grant        GM.registerMenuCommand
+// @grant        GM.setValue
+// @grant        GM.xmlHttpRequest
+// @run-at       document-idle
+// @updateURL    <%= user_script_url %>
+// @downloadURL  <%= user_script_url %>
+// @homepageURL  <%= Rails.configuration.x.source_url %>
+// @supportURL   <%= Rails.configuration.x.source_url %>/issues
+// ==/UserScript==
+
+// On Sherlock, the page that sets a tracker up holds a token, which this script keeps to send with. On a
+// tracker, it reads the member's own profile, at most once an hour, and sends the numbers. Sherlock saves
+// them as self-reported. Nothing else leaves this browser: no cookie, no passkey. Each tracker has its own
+// parser below (app/views/user_scripts/parsers); the rest is shared. A short message on the tracker says when
+// a report was saved: always the first time, then after each one unless the member turned that off, and
+// what went wrong when it couldn't send, at most once a day. Where the tracker shows the member their
+// history too, the message asks once whether to import it, and the script manager's menu imports it any
+// time. The script only ever adds history: removing it is on Sherlock. Signing out of Sherlock unlinks it.
+(function () {
+  "use strict"
+
+  const SHERLOCK = <%= raw request.base_url.to_json %>
+  const INTERVAL = 60 * 60 * 1000
+  const UNITS = { B: 0, KB: 1, KIB: 1, MB: 2, MIB: 2, GB: 3, GIB: 3, TB: 4, TIB: 4, PB: 5, PIB: 5, EB: 6, EIB: 6 }
+
+  // Each parser has the tracker's origin, and collect(), which answers { userId, username, stats } for the
+  // signed-in member, or nothing when signed out. It reads the open page, and may fetch one more page or
+  // ask the tracker's own API from here, where the member is signed in. Credentials it finds there stay in
+  // this browser. A stat the tracker doesn't show is null. A parser with history() also answers history:
+  // [{ at (milliseconds), uploaded, downloaded, bonus_points }, ...], or null when the member has none.
+  const PARSERS = {
+<% @sites.each do |site| %>
+    <%= raw site.slug.to_json %>: {
+      origin: <%= raw site.base_url.to_json %>,
+      name: <%= raw site.name.to_json %>,
+<%= render "user_scripts/parsers/#{site.slug}", site: %>
+    },
+<% end %>
+  }
+
+  // GM.* rather than the older underscore functions, which Greasemonkey 4 doesn't have. Tampermonkey and
+  // Violentmonkey have both.
+  const site = Object.keys(PARSERS).find((slug) => PARSERS[slug].origin === location.origin)
+  // Greasemonkey has menu commands since 4.11.
+  GM.registerMenuCommand?.("Turn update messages on or off", async () => {
+    const on = !(await GM.getValue("messages", true))
+    await GM.setValue("messages", on)
+    notify(on ? "Update messages are on." : "Update messages are off. The first one and problems still show.")
+  })
+  if (site && PARSERS[site].history) {
+    GM.registerMenuCommand?.(`Import ${PARSERS[site].name} history`, () =>
+      importFromMenu(site, PARSERS[site]).then(notify, (error) => notify(error.message)))
+  }
+  if (location.origin === SHERLOCK) {
+    link()
+    document.addEventListener("turbo:load", link)
+  } else if (site) {
+    report(site, PARSERS[site]).catch((error) => problem(site, PARSERS[site], error))
+  }
+
+  // Every signed-in Sherlock page holds the token; signed-out pages mark that this browser should forget it.
+  async function link() {
+    const setup = document.getElementById("sherlock-user-script")
+    if (!setup) return
+    if ("unlink" in setup.dataset) return GM.setValue("token", "")
+
+    await GM.setValue("token", setup.dataset.token)
+    await GM.setValue("sites", setup.dataset.sites.split(",").filter(Boolean))
+    // Managers without GM.info count as up to date.
+    const outdated = !!GM.info?.script?.version && GM.info.script.version !== setup.dataset.version
+    const show = (name, visible) => setup.querySelectorAll(`[data-user-script-${name}]`).forEach((el) => { el.hidden = !visible })
+    show("missing", false)
+    show("linked", true)
+    show("current", !outdated)
+    show("outdated", outdated)
+    show("unfinished", outdated)
+    const manager = GM.info?.scriptHandler
+    if (manager) setup.querySelectorAll("[data-user-script-manager]").forEach((el) => { el.textContent = manager })
+
+    // The update messages switch in Settings → User script.
+    const toggle = document.querySelector("[data-user-script-messages]")
+    if (toggle && toggle.disabled) {
+      toggle.setAttribute("aria-checked", String(await GM.getValue("messages", true)))
+      toggle.disabled = false
+      toggle.addEventListener("click", async () => {
+        const on = toggle.getAttribute("aria-checked") !== "true"
+        await GM.setValue("messages", on)
+        toggle.setAttribute("aria-checked", String(on))
+      })
+    }
+  }
+
+  // Tells the member why the script couldn't send, on the tracker, at most once a day for the same reason.
+  // What went wrong here, rather than what Sherlock refused, goes to Sherlock too, so the tracker's settings
+  // show it.
+  async function problem(slug, parser, error) {
+    console.warn("Sherlock:", error.message)
+    const token = await GM.getValue("token")
+    if (token && !error.fromSherlock && !error.offline) send(token, "reports", { site: slug, error: error.message }).catch(() => {})
+
+    const key = `problem:${slug}`
+    const last = await GM.getValue(key, null)
+    if (last && last.text === error.message && Date.now() - last.at < 24 * INTERVAL) return
+    await GM.setValue(key, { text: error.message, at: Date.now() })
+    notify(`Couldn't send your ${parser.name} stats. ${error.message}`, {
+      actions: error.unlinked ? [["Open Sherlock", async () => { window.open(SHERLOCK, "_blank"); return "Once Sherlock is open, the script sends again here within an hour." }]] : [],
+    })
+  }
+
+  async function report(slug, parser) {
+    const token = await GM.getValue("token")
+    const sentAt = `sentAt:${slug}`
+    if (!token || Date.now() - (await GM.getValue(sentAt, 0)) < INTERVAL) return
+    // Only the trackers Sherlock reads with this script for the member, as it said when it linked this
+    // browser or answered the last report. A copy linked before Sherlock said so reports until it answers.
+    const sites = await GM.getValue("sites", null)
+    if (sites && !sites.includes(slug)) return
+
+    // Once an hour whatever happens next, so a broken page doesn't ask the tracker or Sherlock on every click.
+    await GM.setValue(sentAt, Date.now())
+    const found = await parser.collect()
+    if (!found) return GM.setValue(sentAt, 0) // signed out, so nothing was asked
+
+    const { userId, username, stats, history } = found
+    if (stats.uploaded == null || stats.downloaded == null) throw new Error("Couldn't find uploaded and downloaded on your profile.")
+
+    const body = { site: slug, user_id: userId, username, stats }
+    if (parser.history) body.history_available = !!history
+    const answer = await send(token, "reports", body)
+    if (answer.status !== 200) throw refused(answer)
+    await GM.setValue(`problem:${slug}`, null)
+
+    const welcomed = `welcomed:${slug}`
+    const first = answer.body.saved && !(await GM.getValue(welcomed, false))
+    if (first) await GM.setValue(welcomed, true)
+    if (history && answer.body.history_needed) {
+      // Turned on on Sherlock since the last report.
+      notify(await importHistory(token, slug, parser, found))
+    } else if (history && answer.body.history === "undecided") {
+      const since = new Date(history[0].at).toLocaleDateString(undefined, { year: "numeric", month: "long" })
+      const decline = async () => {
+        await send(token, "history/decline", { site: slug })
+        return `Sherlock won't import it. You can still import it from ${GM.info?.scriptHandler || "your script manager"}'s menu or in the tracker's settings on Sherlock.`
+      }
+      notify(`${first ? `Now tracking your ${parser.name} stats. ` : ""}Your stats tab has history back to ${since}. Import it into Sherlock?`, {
+        sticky: true,
+        close: decline,
+        actions: [["Import history", () => importHistory(token, slug, parser, found)], ["No thanks", decline]],
+      })
+    } else if (first) {
+      notify(`Now tracking your ${parser.name} stats. They update at most once an hour while you browse here.`)
+    } else if (answer.body.saved && (await GM.getValue("messages", true))) {
+      notify(`Updated your ${parser.name} stats.`, {
+        actions: [["Don't show again", async () => {
+          await GM.setValue("messages", false)
+          return `Update messages are off. Turn them back on in ${GM.info?.scriptHandler || "your script manager"}'s menu or in Settings → User script on Sherlock.`
+        }]],
+      })
+    }
+  }
+
+  // Sends the history the parser found. Sherlock keeps what's from before its first update and remembers
+  // that the member wants it.
+  async function importHistory(token, slug, parser, found) {
+    const answer = await send(token, "history", { site: slug, user_id: found.userId, points: found.history })
+    if (answer.status !== 200) throw refused(answer)
+
+    const added = answer.body.added
+    return added ? `Imported ${added} ${added === 1 ? "update" : "updates"} of ${parser.name} history.` : `Sherlock already has your ${parser.name} history.`
+  }
+
+  async function importFromMenu(slug, parser) {
+    const token = await GM.getValue("token")
+    if (!token) throw new Error("This browser isn't linked to Sherlock. Open Sherlock in this browser to link it again.")
+    const sites = await GM.getValue("sites", null)
+    if (sites && !sites.includes(slug)) throw new Error(`Sherlock doesn't read your ${parser.name} stats with this script.`)
+
+    const found = await parser.collect()
+    if (!found) throw new Error(`Sign in to ${parser.name} first.`)
+    if (!found.history) throw new Error(`Your stats tab isn't available on ${parser.name}.`)
+
+    return importHistory(token, slug, parser, found)
+  }
+
+  // A small message in the corner of the tracker's page, one at a time. It sits in a shadow root with inline
+  // styles, so neither the tracker's CSS nor its content security policy changes it. Each action is
+  // [label, run], and run answers the text that replaces the message. A sticky message waits for the
+  // member to answer; close, when given, runs like an action when they close it instead.
+  let current
+  function notify(text, { actions = [], sticky = false, close: onClose } = {}) {
+    current?.remove()
+    const host = current = document.createElement("div")
+    const root = host.attachShadow({ mode: "closed" })
+    const box = styled("div", { position: "fixed", right: "16px", bottom: "16px", zIndex: "2147483647", maxWidth: "340px", padding: "12px 14px", borderRadius: "8px", background: "#1f2328", color: "#f6f8fa", font: "13px/1.45 system-ui, sans-serif", boxShadow: "0 4px 16px rgba(0, 0, 0, 0.3)", display: "flex", gap: "12px", alignItems: "flex-start" })
+    box.setAttribute("role", "status")
+    const body = styled("div", { flex: "1" })
+    const title = styled("strong", { display: "block", marginBottom: "2px" }, "Sherlock")
+    const message = styled("span", {}, text)
+    body.append(title, message)
+    const buttons = styled("div", { display: "flex", gap: "14px", marginTop: "6px" })
+    let timer
+    const answer = async (run) => {
+      buttons.remove()
+      message.textContent = "\u2026"
+      message.textContent = await run().catch((error) => error.message)
+      timer = setTimeout(() => host.remove(), 8000)
+    }
+    const close = button({ opacity: "0.7", fontSize: "16px", lineHeight: "1" }, "\u00d7", () => {
+      if (onClose && buttons.isConnected) return answer(onClose)
+      host.remove()
+    })
+    close.setAttribute("aria-label", onClose ? "No thanks" : "Close")
+    for (const [label, run] of actions) buttons.append(button({ textDecoration: "underline" }, label, () => answer(run)))
+    if (actions.length) body.append(buttons)
+    box.append(body, close)
+    root.append(box)
+    document.body.append(host)
+    if (sticky) return
+
+    timer = setTimeout(() => host.remove(), 8000)
+    box.addEventListener("mouseenter", () => clearTimeout(timer))
+    box.addEventListener("mouseleave", () => { timer = setTimeout(() => host.remove(), 4000) })
+  }
+
+  // Inline styles only, so keyboard focus gets its outline from focus events rather than :focus-visible.
+  function button(style, label, onClick) {
+    const element = styled("button", { all: "unset", cursor: "pointer", borderRadius: "3px", ...style }, label)
+    element.addEventListener("click", onClick)
+    element.addEventListener("focus", () => { if (element.matches(":focus-visible")) element.style.outline = "2px solid #58a6ff" })
+    element.addEventListener("blur", () => { element.style.outline = "" })
+    return element
+  }
+
+  function styled(tag, style, text = "") {
+    const element = document.createElement(tag)
+    Object.assign(element.style, style)
+    element.textContent = text
+    return element
+  }
+
+  // A page from the tracker, or the open one when it's that page already.
+  async function fetchPage(path) {
+    if (location.pathname + location.search === path) return document
+
+    const response = await fetch(path, { credentials: "same-origin" })
+    if (!response.ok) throw new Error(`The tracker answered ${response.status}.`)
+
+    return new DOMParser().parseFromString(await response.text(), "text/html")
+  }
+
+  function bytes(text) {
+    const match = text && text.replace(/,/g, "").match(/([\d.]+)\s*([KMGTPE]?i?B)/i)
+    return match ? Math.round(parseFloat(match[1]) * 1024 ** UNITS[match[2].toUpperCase()]) : null
+  }
+
+  function decimal(text) {
+    const match = text && text.replace(/,/g, "").match(/^[\d.]+/)
+    return match ? match[0] : null
+  }
+
+  // "1,315 (1,185)": the leading number.
+  function count(text) {
+    const match = text && text.replace(/,/g, "").match(/^\d+/)
+    return match ? Number(match[0]) : null
+  }
+
+  // An error Sherlock answered, which it saved itself. A refused token says so, to offer opening Sherlock.
+  function refused(answer) {
+    return Object.assign(new Error(answer.body.error || `Sherlock answered ${answer.status}.`), { fromSherlock: true, unlinked: answer.status === 401 })
+  }
+
+  // Posts to /user-scripts/<path>. Each answer says which trackers to report from (sites), and a refused
+  // token unlinks this browser.
+  async function send(token, path, body) {
+    const answer = await new Promise((resolve, reject) => {
+      GM.xmlHttpRequest({
+        method: "POST",
+        url: `${SHERLOCK}/user-scripts/${path}`,
+        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+        data: JSON.stringify(body),
+        onload: (response) => {
+          let json = {}
+          try { json = JSON.parse(response.responseText) } catch {}
+          resolve({ status: response.status, body: json })
+        },
+        onerror: () => reject(Object.assign(new Error("Couldn't reach Sherlock."), { offline: true })),
+      })
+    })
+    if (answer.status === 401) await GM.setValue("token", "")
+    if (Array.isArray(answer.body.sites)) await GM.setValue("sites", answer.body.sites)
+    return answer
+  }
+})()

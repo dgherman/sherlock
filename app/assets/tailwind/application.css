@@ -208,7 +208,7 @@ html[data-theme="dark"] {
 
   /* iOS-style on/off switch. Set role="switch" and aria-checked; put a .switch-thumb inside. */
   .switch {
-    @apply relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-line-strong transition-colors duration-200 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-checked:bg-accent;
+    @apply relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full bg-line-strong transition-colors duration-200 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-checked:bg-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100;
   }
 
   .switch-thumb {
@@ -459,5 +459,35 @@ html[data-theme="dark"] {
   100% {
     opacity: 0;
     transform: translate(30%, -380%) scale(1.7);
+  }
+}
+
+/* The desktop sidebar collapsed to its icons (sidebar_controller.js). Each link keeps only its first
+   child, the icon, and the Trackers heading becomes a rule. Outside any layer, so it beats the utilities
+   on what it hides, like the invite dot's flex. */
+.sidebar[data-collapsed="true"] .nav-link {
+  @apply justify-center px-0;
+}
+
+.sidebar[data-collapsed="true"] .nav-link > :not(:first-child),
+.sidebar[data-collapsed="true"] .sidebar-notice {
+  @apply hidden;
+}
+
+.sidebar[data-collapsed="true"] .eyebrow {
+  @apply mx-2.5 h-px overflow-hidden bg-line p-0 text-[0];
+}
+
+/* Slides a floating banner in from above each time it's shown (user_scripts/_prompt). */
+@media (prefers-reduced-motion: no-preference) {
+  .slide-down {
+    animation: slide-down 0.25s ease-out;
+  }
+}
+
+@keyframes slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-0.75rem);
   }
 }

@@ -4,6 +4,12 @@ class Snapshot < ApplicationRecord
 
   belongs_to :connection
 
+  # Where the numbers came from: an API Sherlock asked, or a user script in the member's browser, which
+  # the member could have changed before it sent them (Connection.report!). tracker_history is history the
+  # tracker showed the member, which the script imported from before Sherlock's first update
+  # (Connection#import_history!). It's the one kind the member can remove (Connection#remove_history!).
+  enum :source, { api: "api", user_script: "user_script", tracker_history: "tracker_history" }, prefix: true
+
   scope :chronological, -> { order(:created_at) }
 
   # On a tracker with a required ratio, what the member can still download before falling below it.
@@ -33,7 +39,8 @@ class Snapshot < ApplicationRecord
     @required_ratio_rules = RequiredRatio.for(connection.site, uploaded:, downloaded:, required_ratio: last_required_ratio, seeding:, snatched:)
   end
 
-  # Snapshots are only ever added. Rows go away through the ON DELETE CASCADE on connections.
+  # Snapshots are only ever added. Rows go away through the ON DELETE CASCADE on connections, and imported
+  # tracker history when the member removes it.
   def readonly?
     persisted? || super
   end

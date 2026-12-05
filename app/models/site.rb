@@ -1,24 +1,25 @@
 class Site < ApplicationRecord
   enum :engine, { gazelle: "gazelle", hdbits: "hdbits", btn: "btn", gazellegames: "gazellegames", unit3d: "unit3d",
-                  anthelion: "anthelion", animebytes: "animebytes" }
+                  anthelion: "anthelion", animebytes: "animebytes", user_script: "user_script" }
   enum :credential_kind, { api_key: "api_key", passkey: "passkey" }, suffix: :credential
   enum :tier, { supported: "supported", beta: "beta", unsupported: "unsupported" }
   # Who may add and poll the tracker: everyone, only admins and the people granted it in /admin, or
   # nobody. Trackers with a credential_warning start as granted.
   enum :availability, { everyone: "everyone", granted: "granted", off: "off" }
-  # Whose key reads the tracker: each member's own, or the admin's for everyone, which reads the
-  # profiles of members who opted in (see Engines::Gazelle#fetch_profile).
-  enum :key_owner, { member: "member", instance: "instance" }, suffix: :key
+  # Whose key reads the tracker: each member's own, the admin's for everyone, which reads the profiles of
+  # members who opted in (see Engines::Gazelle#fetch_profile), or nobody's: members' user scripts send
+  # their stats (Connection.report!), and only admins may still add their own key where there's an API.
+  enum :key_owner, { member: "member", instance: "instance", user_script: "user_script" }, suffix: :key
   enum :pause_reason, { rate_limited: "rate_limited", key_refused: "key_refused", errors: "errors", admin: "admin" }, prefix: :paused_for
 
   has_many :connections
   has_many :site_grants
   has_many :status_targets
 
-  # Who a tracker is set up for, the one choice in its setup (Admin::Sites::SetupsController): nobody,
-  # only the admin and the people they grant it to, everyone with their own key, or everyone who opts in
-  # on their profile, read with the admin's key.
-  AUDIENCES = { off: "Not set up", only_me: "Only you", own_keys: "You and people you invite, with their own key", opt_in: "You and people you invite, who opt in" }.freeze
+  # How members other than the admin track a tracker, the second question in its setup
+  # (Admin::Sites::SetupsController), by key_owner: their own key, an opt-in link on their profile that the
+  # admin's key reads, or the user script. Who may is availability, the first.
+  MEMBER_METHODS = { "member" => "own keys", "instance" => "opt-in link", "user_script" => "user script" }.freeze
 
   encrypts :instance_credential
 
@@ -52,11 +53,29 @@ class Site < ApplicationRecord
     Current.user&.is_tracker_name_short? ? short_name : name
   end
 
-  def audience
-    return :off if off?
-    return :opt_in if instance_key?
+  # What the tracker's key is called: HDBits has a passkey.
+  def key_name
+    passkey_credential? ? "passkey" : "API key"
+  end
 
-    everyone? ? :own_keys : :only_me
+  # Whether members can track it this way (a key_owner): with their own key where it has an API, an
+  # opt-in link where the admin's key reads profiles, and the user script where it has a parser.
+  def key_owner_possible?(owner)
+    case owner.to_s
+    when "member" then !user_script?
+    when "instance" then opt_in_possible?
+    when "user_script" then is_user_script_supported?
+    else false
+    end
+  end
+
+  # Why not, for the setup.
+  def key_owner_impossible_reason(owner)
+    case owner.to_s
+    when "member" then "#{name} has no API Sherlock can read stats with."
+    when "instance" then "#{name}'s API can't read another member's profile."
+    when "user_script" then "The user script can't read #{name} yet."
+    end
   end
 
   # Whether members can opt in here: Sherlock reads their profiles with the admin's key.
@@ -66,6 +85,48 @@ class Site < ApplicationRecord
 
   def available_to?(user)
     Site.available_to(user).exists?(id)
+  end
+
+  # Whether this user adds the tracker with a key, rather than the user script. Admins keep their own key
+  # where the tracker has an API, since a key on their own server is theirs to give.
+  def key_allowed_for?(user)
+    member_key? || (user_script_key? && !user_script? && user.is_admin?)
+  end
+
+  # Whether this user's stats come from the user script.
+  def reported_by?(user)
+    user_script_key? && !key_allowed_for?(user)
+  end
+
+  # Trackers whose user script parser also reads the history the tracker shows its members (the parser's
+  # history()), which members can import (Connection#import_history!).
+  USER_SCRIPT_HISTORY = %w[passthepopcorn].freeze
+
+  def user_script_history?
+    USER_SCRIPT_HISTORY.include?(slug)
+  end
+
+  # The trackers the user script reports for this user. The script sends nothing from any other.
+  def self.reported_by(user)
+    available_to(user).where(is_user_script_supported: true).select { _1.reported_by?(user) }
+  end
+
+  # Members send their stats with the user script, and their keys are deleted, as when the tracker is
+  # turned off: the admin chose this because members shouldn't hand Sherlock their keys. Members read with
+  # the admin's key lose their opt-in link too. `keep` is the admin setting it up when their key stays,
+  # or nil when their own stats come from the script too. Everyone else is asked to install the script.
+  def use_user_script!(keep:)
+    raise Engines::Error, "#{name} has no user script." unless is_user_script_supported?
+
+    transaction do
+      switched = connections.where.not(credential: nil).or(connections.where.not(profile_code: nil)).or(connections.where(is_key_owner: true))
+      switched = switched.where.not(user: keep) if keep
+      switched.update_all(credential: nil, profile_code: nil, is_key_owner: false, status: "needs_check",
+        error_message: "#{name} now gets your stats from the user script in your browser. Install it to keep tracking.")
+      # The admin's own account read with the instance key keeps going with their key, given again.
+      connections.where(user: keep, is_key_owner: true).update_all(is_key_owner: false) if keep
+      update!(key_owner: :user_script, instance_credential: nil)
+    end
   end
 
   # Whether this tracker's engine can read another member's profile with the admin's key.
@@ -194,7 +255,7 @@ class Site < ApplicationRecord
     owner_id = Current.set(tracker_purpose: "instance_key") { adapter.check_instance_key(key) }
     transaction do
       if member_key? || instance_credential != key
-        self.class.connection.exec_update(self.class.sanitize_sql([ <<~SQL, id:, member_key: member_key?, message: "#{name} now reads your profile instead of your key. Add your Sherlock link to it to keep tracking." ]))
+        self.class.connection.exec_update(self.class.sanitize_sql([ <<~SQL, id:, member_key: !instance_key?, message: "#{name} now reads your profile instead of your key. Add your Sherlock link to it to keep tracking." ]))
           UPDATE connections
           SET credential = NULL, is_key_owner = false, profile_code = substr(md5(random()::text || id::text), 1, 10),
               status = 'needs_check', error_message = :message, failure_count = 0
@@ -206,10 +267,11 @@ class Site < ApplicationRecord
     end
   end
 
-  # Back to each member's own key. The admin's key is deleted, and members are asked for theirs.
+  # Back to each member's own key. The admin's key is deleted, and members are asked for theirs. Keys
+  # admins kept on a user-script site stay.
   def use_member_keys!
     transaction do
-      connections.update_all(profile_code: nil, is_key_owner: false, status: "needs_key",
+      connections.where(credential: nil).update_all(profile_code: nil, is_key_owner: false, status: "needs_key",
         error_message: "#{name} now needs your own API key. Add it to keep tracking.")
       update!(key_owner: :member, instance_credential: nil, **(paused_for_key_refused? ? { pause_reason: nil, paused_until: nil } : {}))
     end

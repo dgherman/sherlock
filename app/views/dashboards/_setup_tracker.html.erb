@@ -1,6 +1,6 @@
 <%# The admin's first tracker, inside the setup on the dashboard: pick it, then the same setup as in
     Admin → Sites (admin/sites/setups/_form). Picking a tracker reloads only this frame. %>
-<%# locals: (site:, share:, error:) %>
+<%# locals: (site:, choices:, error:) %>
 <%= turbo_frame_tag "first_tracker", data: { turbo_action: "advance" } do %>
   <% if site.nil? %>
     <div class="mt-4" data-controller="filter">
@@ -22,6 +22,6 @@
       <p class="text-lg font-medium"><%= site.name %></p>
       <%= link_to "Choose another tracker", dashboard_path, class: "btn-quiet ml-auto" %>
     </div>
-    <%= render "admin/sites/setups/form", site:, share:, error:, from: "dashboard" %>
+    <%= render "admin/sites/setups/form", site:, choices:, error:, from: "dashboard" %>
   <% end %>
 <% end %>

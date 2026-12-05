@@ -11,6 +11,7 @@ class User < ApplicationRecord
   has_many :qui_connections
   has_many :pinned_comparisons
   has_many :site_grants
+  has_many :pending_connections
   has_many :integration_grants
   has_many :notification_channels
   has_many :status_alerts
@@ -28,6 +29,9 @@ class User < ApplicationRecord
   # Deterministic, so sign in can find a user by username and the unique index still works.
   # It also means the database can't sort by username: sort in Ruby.
   encrypts :username, deterministic: true
+  # What a member's user scripts send stats with (UserScripts::ReportsController). Deterministic, so a
+  # report finds its user, and readable, so linking another browser doesn't unlink the first.
+  encrypts :user_script_token, deterministic: true
 
   validates :username, presence: true, uniqueness: true,
     format: { with: /\A[a-z0-9_.-]{2,32}\z/, message: "can use 2 to 32 letters, numbers, dots, dashes and underscores" }
@@ -79,6 +83,26 @@ class User < ApplicationRecord
 
   def self.metrics_token_digest(token)
     Digest::SHA256.hexdigest(token)
+  end
+
+  def user_script_token!
+    user_script_token || "sherlock_us_#{SecureRandom.base58(32)}".tap { update!(user_script_token: _1) }
+  end
+
+  # Every browser linked with the old token stops sending until it's linked again.
+  def unlink_user_scripts!
+    update!(user_script_token: nil)
+  end
+
+  def self.find_by_user_script_token(token)
+    enabled.find_by(user_script_token: token) if token.present?
+  end
+
+  # Trackers the member set up with the user script that haven't sent their first update
+  # (PendingConnection), while the script is still how Sherlock reads them for the member.
+  def waiting_sites
+    @waiting_sites ||= pending_connections.includes(:site).where.not(site_id: connections.select(:site_id))
+      .map(&:site).select { _1.available_to?(self) && _1.reported_by?(self) }.sort_by(&:name)
   end
 
   def onboarded?
@@ -247,7 +271,7 @@ class User < ApplicationRecord
         row["created_at"] = Time.iso8601(row.fetch("created_at")).change(usec: 0)
         raise ArgumentError if row["created_at"].future?
         # Numbers only. A plain cast would turn junk into 0, and 0 isn't the same as not reported.
-        row.except("created_at", "user_class").each_value { Float(_1) unless _1.nil? }
+        row.except("created_at", "user_class", "source").each_value { Float(_1) unless _1.nil? }
         row.merge("updated_at" => row["created_at"]) if known.add?(row["created_at"].to_i)
       end
       relation.insert_all!(rows) if rows.any?

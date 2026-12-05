@@ -82,6 +82,17 @@ CREATE TYPE sherlockdb.comparison_stat AS ENUM (
 
 
 --
+-- Name: connection_history_import; Type: TYPE; Schema: sherlockdb; Owner: -
+--
+
+CREATE TYPE sherlockdb.connection_history_import AS ENUM (
+    'undecided',
+    'wanted',
+    'declined'
+);
+
+
+--
 -- Name: connection_status; Type: TYPE; Schema: sherlockdb; Owner: -
 --
 
@@ -125,7 +136,8 @@ CREATE TYPE sherlockdb.site_engine AS ENUM (
     'gazellegames',
     'unit3d',
     'anthelion',
-    'animebytes'
+    'animebytes',
+    'user_script'
 );
 
 
@@ -135,7 +147,8 @@ CREATE TYPE sherlockdb.site_engine AS ENUM (
 
 CREATE TYPE sherlockdb.site_key_owner AS ENUM (
     'member',
-    'instance'
+    'instance',
+    'user_script'
 );
 
 
@@ -159,6 +172,17 @@ CREATE TYPE sherlockdb.site_tier AS ENUM (
     'supported',
     'beta',
     'unsupported'
+);
+
+
+--
+-- Name: snapshot_source; Type: TYPE; Schema: sherlockdb; Owner: -
+--
+
+CREATE TYPE sherlockdb.snapshot_source AS ENUM (
+    'api',
+    'user_script',
+    'tracker_history'
 );
 
 
@@ -281,6 +305,9 @@ CREATE TABLE sherlockdb.connections (
     profile_code text,
     is_key_owner boolean DEFAULT false NOT NULL,
     is_included_in_totals boolean DEFAULT true NOT NULL,
+    history_import sherlockdb.connection_history_import DEFAULT 'undecided'::sherlockdb.connection_history_import NOT NULL,
+    is_history_available boolean DEFAULT false NOT NULL,
+    history_imported_at timestamp(6) without time zone,
     CONSTRAINT connections_color_format CHECK (((color IS NULL) OR (color ~ '^#[0-9a-f]{6}$'::text))),
     CONSTRAINT connections_credential_or_profile_code CHECK (((credential IS NULL) OR (profile_code IS NULL))),
     CONSTRAINT connections_error_message_length CHECK ((char_length(error_message) <= 500)),
@@ -570,6 +597,38 @@ ALTER SEQUENCE sherlockdb.notification_deliveries_id_seq OWNED BY sherlockdb.not
 
 
 --
+-- Name: pending_connections; Type: TABLE; Schema: sherlockdb; Owner: -
+--
+
+CREATE TABLE sherlockdb.pending_connections (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    site_id bigint NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: pending_connections_id_seq; Type: SEQUENCE; Schema: sherlockdb; Owner: -
+--
+
+CREATE SEQUENCE sherlockdb.pending_connections_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: pending_connections_id_seq; Type: SEQUENCE OWNED BY; Schema: sherlockdb; Owner: -
+--
+
+ALTER SEQUENCE sherlockdb.pending_connections_id_seq OWNED BY sherlockdb.pending_connections.id;
+
+
+--
 -- Name: pinned_comparisons; Type: TABLE; Schema: sherlockdb; Owner: -
 --
 
@@ -753,16 +812,20 @@ CREATE TABLE sherlockdb.sites (
     privacy_hint text,
     is_required_ratio_supported boolean DEFAULT false NOT NULL,
     is_status_public boolean DEFAULT false NOT NULL,
+    is_user_script_supported boolean DEFAULT false NOT NULL,
+    is_user_script_approved boolean DEFAULT false NOT NULL,
     CONSTRAINT sites_credential_warning_length CHECK ((char_length(credential_warning) <= 300)),
     CONSTRAINT sites_failure_streak_range CHECK ((failure_streak >= 0)),
-    CONSTRAINT sites_instance_key_fields CHECK (((key_owner = 'member'::sherlockdb.site_key_owner) OR ((instance_credential IS NOT NULL) AND (privacy_settings_url IS NOT NULL)))),
+    CONSTRAINT sites_instance_key_fields CHECK (((key_owner <> 'instance'::sherlockdb.site_key_owner) OR ((instance_credential IS NOT NULL) AND (privacy_settings_url IS NOT NULL)))),
     CONSTRAINT sites_paused_until_has_reason CHECK (((paused_until IS NULL) OR (pause_reason IS NOT NULL))),
     CONSTRAINT sites_privacy_hint_length CHECK ((char_length(privacy_hint) <= 200)),
     CONSTRAINT sites_privacy_settings_url_format CHECK ((privacy_settings_url ~ '^https://'::text)),
     CONSTRAINT sites_request_interval_range CHECK ((request_interval >= '00:00:01'::interval)),
     CONSTRAINT sites_short_name_length CHECK (((char_length(short_name) >= 1) AND (char_length(short_name) <= 8))),
     CONSTRAINT sites_slug_format CHECK ((slug ~ '^[a-z0-9-]+$'::text)),
-    CONSTRAINT sites_tier_fields CHECK ((((tier = 'unsupported'::sherlockdb.site_tier) AND (unsupported_reason IS NOT NULL)) OR ((tier <> 'unsupported'::sherlockdb.site_tier) AND (engine IS NOT NULL) AND (base_url ~ '^https://'::text) AND (api_key_url IS NOT NULL) AND (key_instructions IS NOT NULL))))
+    CONSTRAINT sites_tier_fields CHECK ((((tier = 'unsupported'::sherlockdb.site_tier) AND (unsupported_reason IS NOT NULL)) OR ((tier <> 'unsupported'::sherlockdb.site_tier) AND (engine IS NOT NULL) AND (base_url ~ '^https://'::text) AND ((engine = 'user_script'::sherlockdb.site_engine) OR ((api_key_url IS NOT NULL) AND (key_instructions IS NOT NULL)))))),
+    CONSTRAINT sites_user_script_engine_key_owner CHECK (((engine IS DISTINCT FROM 'user_script'::sherlockdb.site_engine) OR (key_owner = 'user_script'::sherlockdb.site_key_owner))),
+    CONSTRAINT sites_user_script_supported CHECK (((key_owner <> 'user_script'::sherlockdb.site_key_owner) OR is_user_script_supported))
 );
 
 
@@ -807,6 +870,7 @@ CREATE TABLE sherlockdb.snapshots (
     uploads integer,
     forum_posts integer,
     torrent_comments integer,
+    source sherlockdb.snapshot_source DEFAULT 'api'::sherlockdb.snapshot_source NOT NULL,
     CONSTRAINT snapshots_bytes_range CHECK (((uploaded >= 0) AND (downloaded >= 0))),
     CONSTRAINT snapshots_community_counts_range CHECK (((COALESCE(uploads, 0) >= 0) AND (COALESCE(forum_posts, 0) >= 0) AND (COALESCE(torrent_comments, 0) >= 0))),
     CONSTRAINT snapshots_counts_range CHECK (((COALESCE(seeding, 0) >= 0) AND (COALESCE(leeching, 0) >= 0) AND (COALESCE(snatched, 0) >= 0) AND (COALESCE(hit_and_runs, 0) >= 0)))
@@ -1521,11 +1585,12 @@ CREATE TABLE sherlockdb.users (
     invite_id bigint,
     ui_state jsonb DEFAULT '{}'::jsonb NOT NULL,
     buffer_basis sherlockdb.buffer_basis DEFAULT 'one_to_one'::sherlockdb.buffer_basis NOT NULL,
-    is_chart_outages_shown boolean DEFAULT true NOT NULL,
     is_on_leaderboard boolean DEFAULT false NOT NULL,
     alert_down_after integer DEFAULT 0 NOT NULL,
     alert_up_after integer DEFAULT 600 NOT NULL,
     alert_max_per_hour integer DEFAULT 6 NOT NULL,
+    is_chart_outages_shown boolean DEFAULT true NOT NULL,
+    user_script_token text,
     CONSTRAINT users_alert_down_after_values CHECK ((alert_down_after = ANY (ARRAY[0, 300, 900, 1800]))),
     CONSTRAINT users_alert_max_per_hour_values CHECK ((alert_max_per_hour = ANY (ARRAY[3, 6, 12]))),
     CONSTRAINT users_alert_up_after_values CHECK ((alert_up_after = ANY (ARRAY[600, 1800, 3600]))),
@@ -1607,6 +1672,13 @@ ALTER TABLE ONLY sherlockdb.notification_channels ALTER COLUMN id SET DEFAULT ne
 --
 
 ALTER TABLE ONLY sherlockdb.notification_deliveries ALTER COLUMN id SET DEFAULT nextval('sherlockdb.notification_deliveries_id_seq'::regclass);
+
+
+--
+-- Name: pending_connections id; Type: DEFAULT; Schema: sherlockdb; Owner: -
+--
+
+ALTER TABLE ONLY sherlockdb.pending_connections ALTER COLUMN id SET DEFAULT nextval('sherlockdb.pending_connections_id_seq'::regclass);
 
 
 --
@@ -1861,6 +1933,14 @@ ALTER TABLE ONLY sherlockdb.notification_channels
 
 ALTER TABLE ONLY sherlockdb.notification_deliveries
     ADD CONSTRAINT notification_deliveries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: pending_connections pending_connections_pkey; Type: CONSTRAINT; Schema: sherlockdb; Owner: -
+--
+
+ALTER TABLE ONLY sherlockdb.pending_connections
+    ADD CONSTRAINT pending_connections_pkey PRIMARY KEY (id);
 
 
 --
@@ -2175,6 +2255,20 @@ CREATE UNIQUE INDEX index_notification_channels_on_user_id_and_kind ON sherlockd
 --
 
 CREATE INDEX index_notification_deliveries_on_user_id_and_sent_at ON sherlockdb.notification_deliveries USING btree (user_id, sent_at);
+
+
+--
+-- Name: index_pending_connections_on_site_id; Type: INDEX; Schema: sherlockdb; Owner: -
+--
+
+CREATE INDEX index_pending_connections_on_site_id ON sherlockdb.pending_connections USING btree (site_id);
+
+
+--
+-- Name: index_pending_connections_on_user_id_and_site_id; Type: INDEX; Schema: sherlockdb; Owner: -
+--
+
+CREATE UNIQUE INDEX index_pending_connections_on_user_id_and_site_id ON sherlockdb.pending_connections USING btree (user_id, site_id);
 
 
 --
@@ -2556,6 +2650,13 @@ CREATE UNIQUE INDEX index_users_on_metrics_token_digest ON sherlockdb.users USIN
 
 
 --
+-- Name: index_users_on_user_script_token; Type: INDEX; Schema: sherlockdb; Owner: -
+--
+
+CREATE UNIQUE INDEX index_users_on_user_script_token ON sherlockdb.users USING btree (user_script_token);
+
+
+--
 -- Name: index_users_on_username; Type: INDEX; Schema: sherlockdb; Owner: -
 --
 
@@ -2616,6 +2717,13 @@ CREATE TRIGGER set_updated_at_on_notification_channels BEFORE UPDATE ON sherlock
 --
 
 CREATE TRIGGER set_updated_at_on_notification_deliveries BEFORE UPDATE ON sherlockdb.notification_deliveries FOR EACH ROW EXECUTE FUNCTION sherlockdb.set_updated_at();
+
+
+--
+-- Name: pending_connections set_updated_at_on_pending_connections; Type: TRIGGER; Schema: sherlockdb; Owner: -
+--
+
+CREATE TRIGGER set_updated_at_on_pending_connections BEFORE UPDATE ON sherlockdb.pending_connections FOR EACH ROW EXECUTE FUNCTION sherlockdb.set_updated_at();
 
 
 --
@@ -2856,6 +2964,14 @@ ALTER TABLE ONLY sherlockdb.solid_queue_claimed_executions
 
 
 --
+-- Name: pending_connections fk_rails_a96724d1a6; Type: FK CONSTRAINT; Schema: sherlockdb; Owner: -
+--
+
+ALTER TABLE ONLY sherlockdb.pending_connections
+    ADD CONSTRAINT fk_rails_a96724d1a6 FOREIGN KEY (site_id) REFERENCES sherlockdb.sites(id) ON DELETE CASCADE;
+
+
+--
 -- Name: status_alerts fk_rails_abb52a40ab; Type: FK CONSTRAINT; Schema: sherlockdb; Owner: -
 --
 
@@ -2912,6 +3028,14 @@ ALTER TABLE ONLY sherlockdb.invites
 
 
 --
+-- Name: pending_connections fk_rails_da14e66837; Type: FK CONSTRAINT; Schema: sherlockdb; Owner: -
+--
+
+ALTER TABLE ONLY sherlockdb.pending_connections
+    ADD CONSTRAINT fk_rails_da14e66837 FOREIGN KEY (user_id) REFERENCES sherlockdb.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: integration_grants fk_rails_eb17061cf1; Type: FK CONSTRAINT; Schema: sherlockdb; Owner: -
 --
 
@@ -2942,6 +3066,11 @@ ALTER TABLE ONLY sherlockdb.status_alerts
 SET search_path TO sherlockdb;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204172549'),
+('20261204172548'),
+('20261204170539'),
+('20261204080649'),
+('20261204073551'),
 ('20261202164859'),
 ('20261130195705'),
 ('20261122124139'),

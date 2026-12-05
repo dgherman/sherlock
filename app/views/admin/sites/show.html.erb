@@ -23,21 +23,27 @@
   <section class="card mt-5 divide-y divide-line">
     <div class="flex flex-wrap items-start justify-between gap-4 p-5">
       <div class="min-w-0 flex-1">
-        <p class="eyebrow">Set up for</p>
-        <p class="mt-1 text-lg font-medium"><%= Site::AUDIENCES.fetch(@site.audience) %></p>
-        <p class="hint mt-1">
-          <%= { off: "Nobody can add #{@site.name}, and Sherlock sends it nothing.",
-                only_me: "Your own key reads your account. Nobody else can add #{@site.name}, except the people you pick.",
-                own_keys: "People you invite add their own #{@site.name} key. #{pluralize @key_count, "key"} saved.",
-                opt_in: "Most trackers don't let members give their key to someone else's server, so your key reads their #{@site.name} profile instead, as other members see it. It only does so once they put their Sherlock link on the profile: that's their opt-in, and removing it stops the tracking. You need no link, since your key reads your own account." }.fetch(@site.audience) %>
-          <% unless @site.off? %><%= pluralize @member_count, "other member" %> on <%= @site.name %>.<% end %>
-        </p>
-        <% if @site.audience == :only_me %>
-          <p class="label mt-4">People you picked</p>
-          <% if @granted_users.any? %>
-            <p class="mt-1 text-sm"><%= safe_join(@granted_users.map { link_to _1.username, admin_user_path(_1), class: "link" }, ", ") %></p>
-          <% else %>
-            <p class="hint mt-1">Nobody yet. Pick people on their page in the <%= link_to "Invite tree", admin_users_path, class: "link" %>.</p>
+        <% if @site.off? %>
+          <p class="eyebrow">Not set up</p>
+          <p class="hint mt-1">Nobody can add <%= @site.name %>, and Sherlock sends it nothing.</p>
+        <% else %>
+          <p class="eyebrow">Your account</p>
+          <p class="mt-1 font-medium"><%= own_tracking_label @site, @own_connection %></p>
+          <p class="eyebrow mt-4">Other members</p>
+          <p class="mt-1 font-medium"><%= members_tracking_label @site %></p>
+          <p class="hint mt-1">
+            <%= { "member" => "Each member gives Sherlock their own #{@site.key_name}. #{pluralize @key_count, @site.key_name} saved.",
+                  "instance" => "Your #{@site.key_name} reads their #{@site.name} profile, as other members see it, once they put their Sherlock link on it. Removing the link stops the tracking.",
+                  "user_script" => "The user script in their browser sends what their own #{@site.name} profile shows them. Sherlock marks it self-reported." }.fetch(@site.key_owner) %>
+            <%= pluralize @member_count, "other member" %> on <%= @site.name %>.
+          </p>
+          <% if @site.granted? %>
+            <p class="label mt-4">People you picked</p>
+            <% if @granted_users.any? %>
+              <p class="mt-1 text-sm"><%= safe_join(@granted_users.map { link_to _1.username, admin_user_path(_1), class: "link" }, ", ") %></p>
+            <% else %>
+              <p class="hint mt-1">Nobody yet. Pick people on their page in the <%= link_to "Invite tree", admin_users_path, class: "link" %>.</p>
+            <% end %>
           <% end %>
         <% end %>
       </div>

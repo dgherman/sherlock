@@ -8,6 +8,7 @@ class Admin::SitesController < Admin::BaseController
     @status_counts = Connection.group(:site_id, :status).count
     @connection_counts = Connection.group(:site_id).count
     @grant_counts = SiteGrant.group(:site_id).count
+    @own_connections = Current.user.connections.index_by(&:site_id)
     @integrations = Integration.order(:name)
     @connected_counts = { "qui" => QuiConnection.distinct.count(:user_id) }
     @integration_grant_counts = IntegrationGrant.group(:integration_id).count
@@ -17,6 +18,7 @@ class Admin::SitesController < Admin::BaseController
     @key_count = @site.connections.where.not(credential: nil).count
     @granted_users = User.where(id: @site.site_grants.select(:user_id)).order(:username)
     @member_count = @site.connections.where.not(user: Current.user).count
+    @own_connection = Current.user.connections.find_by(site: @site)
     @status_targets = @site.status_targets.in_kind_order.to_a
     @latest_checks = StatusCheck.latest_by_target(@status_targets)
   end

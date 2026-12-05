@@ -1,0 +1,9 @@
+<%# One option in the tracker setup: a radio card with a line saying what it does, or why the tracker can't. %>
+<%# locals: (name:, value:, checked:, title:, hint:, disabled: false, target: nil) %>
+<label class="card flex items-start gap-3 p-3 has-checked:border-accent has-checked:bg-accent-soft <%= disabled ? "cursor-not-allowed opacity-55" : "cursor-pointer hover:border-line-strong" %>">
+  <%= radio_button_tag name, value, checked && !disabled, disabled:, class: "mt-1 accent-[var(--accent)]", data: { action: "tracker-setup#update", tracker_setup_target: target } %>
+  <span class="min-w-0">
+    <span class="block font-medium"><%= title %></span>
+    <span class="hint mt-0.5 block"><%= hint %></span>
+  </span>
+</label>

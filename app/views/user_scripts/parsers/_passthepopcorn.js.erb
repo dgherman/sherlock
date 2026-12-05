@@ -1,0 +1,63 @@
+      // The header on every page links the member's profile and has Up, Down and Ratio, precise in their
+      // titles ("11.3408 TiB"). The profile's panels list "Label: value" lines under Stats, Personal and
+      // Community. Email and passkey are in there too, so only the lines named here are read.
+      async collect() {
+        const link = document.querySelector("#nav_userinfo a[href*='user.php?id=']")
+        if (!link) return
+
+        const userId = link.getAttribute("href").match(/id=(\d+)$/)[1]
+        const doc = await fetchPage(`/user.php?id=${userId}`)
+        return { userId, username: link.textContent.trim(), stats: this.read(doc), history: this.history(doc) }
+      },
+      // The profile's Stats tab draws charts from totals in its scripts, for whichever ones the member
+      // unlocked: hourly for a week (day), daily for a month (month) and about weekly for a year (year),
+      // as InitStatChart('chart_stats_day_upload', 'Upload', [[milliseconds, bytes], ...]). Merged into one
+      // point per moment. null without the tab.
+      history(doc) {
+        const fields = { upload: "uploaded", download: "downloaded", bp: "bonus_points" }
+        const pattern = /InitStatChart\(\s*'chart_stats_(?:day|month|year)_(upload|download|bp)'\s*,\s*'[^']*'\s*,\s*(\[[\s\S]*?\])\s*\)/g
+        const points = new Map()
+        for (const script of doc.querySelectorAll("script")) {
+          for (const [, series, data] of script.textContent.matchAll(pattern)) {
+            let values
+            try { values = JSON.parse(data) } catch { continue }
+            for (const [at, value] of values) {
+              if (!points.has(at)) points.set(at, { at })
+              points.get(at)[fields[series]] = value
+            }
+          }
+        }
+        const history = [...points.values()].filter((point) => point.uploaded != null && point.downloaded != null)
+        return history.length ? history.sort((a, b) => a.at - b.at) : null
+      },
+      read(doc) {
+        const header = (id) => doc.querySelector(`#${id} a[title]`)?.title
+        const section = (name) => {
+          const title = [...doc.querySelectorAll(".panel__heading__title")].find((el) => el.textContent.trim() === name)
+          const lines = {}
+          for (const li of title?.closest(".panel").querySelectorAll(".panel__body li") || []) {
+            const [label, ...rest] = li.textContent.split(":")
+            const key = label.toLowerCase().replace(/[^a-z]/g, "")
+            if (rest.length && !(key in lines)) lines[key] = rest.join(":").replace(/\[\w+\]/g, "").trim()
+          }
+          return lines
+        }
+        const stats = section("Stats")
+        const personal = section("Personal")
+        const community = section("Community")
+        return {
+          uploaded: bytes(header("stats_seeding") || stats.uploaded),
+          downloaded: bytes(header("stats_leeching") || stats.downloaded),
+          ratio: decimal(header("stats_ratio")?.match(/Ratio:\s*([\d.]+)/)?.[1] || stats.ratio),
+          required_ratio: decimal(stats.requiredratio),
+          bonus_points: decimal(stats.points),
+          hit_and_runs: count(stats.hnrs),
+          user_class: personal.class || null,
+          seeding: count(community.seeding),
+          leeching: count(community.leeching),
+          snatched: count(community.snatched),
+          uploads: count(community.uploaded),
+          forum_posts: count(community.forumposts),
+          torrent_comments: count(community.torrentcomments),
+        }
+      },

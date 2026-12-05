@@ -62,6 +62,26 @@ module ApplicationHelper
     tag.span(label, class: css)
   end
 
+  # The release's version, then how many commits since changed the script: 1.0.10.2. Managers update a copy
+  # when this rises, so it rises only when the script changed, and the setup page can tell an older copy
+  # (user_scripts/_setup). Release images have no count, which managers read as 0.
+  def user_script_version
+    release = Rails.configuration.x.version.delete_prefix("v")[/\A\d+(\.\d+)*\z/] || "0"
+    revision = Rails.configuration.x.user_script_revision.to_s[/\A[1-9]\d*\z/]
+    [ release, revision ].compact.join(".")
+  end
+
+  # Admin → Sites: how Sherlock reads the admin's own account on a tracker, and how other members track it.
+  def own_tracking_label(site, connection)
+    return "Not added" if connection.nil?
+
+    connection.reported? ? "User script" : "Your #{site.key_name}"
+  end
+
+  def members_tracking_label(site)
+    "#{site.everyone? ? "Everyone you invite" : "People you pick"} · #{Site::MEMBER_METHODS.fetch(site.key_owner)}"
+  end
+
   # The tracker's favicon, saved in app/assets/images/sites/<slug>.png, or its initial if there isn't one.
   def site_mark(site, size: "size-6")
     icon = "sites/#{site.slug}.png"
@@ -92,8 +112,20 @@ module ApplicationHelper
     time&.in_time_zone&.strftime("%H:%M")
   end
 
+  # The desktop sidebar's widths in pixels: the default, the range it can be dragged to, and collapsed to
+  # icons. sidebar_controller.js repeats them.
+  SIDEBAR_WIDTH, SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_COLLAPSED = 240, 200, 420, 64
+
+  # The sidebar's width and whether it shows only icons, as sidebar_controller.js saved them in the sidebar
+  # cookie ("280", or "280,collapsed", which keeps the width for when it opens again).
+  def sidebar_layout
+    width, state = cookies[:sidebar].to_s.split(",", 2)
+    [ width.to_s.match?(/\A\d+\z/) ? width.to_i.clamp(SIDEBAR_MIN, SIDEBAR_MAX) : SIDEBAR_WIDTH, state == "collapsed" ]
+  end
+
+  # The title names the link when the sidebar shows only its icon.
   def nav_link(label, path, icon:, active: current_page?(path), trailing: nil)
-    link_to path, class: "nav-link", aria: { current: ("page" if active) } do
+    link_to path, class: "nav-link", title: label, aria: { current: ("page" if active) } do
       safe_join([ tag.i(class: "bi bi-#{icon} text-[15px] text-muted"), tag.span(label, class: "flex-1 truncate"), trailing ].compact)
     end
   end

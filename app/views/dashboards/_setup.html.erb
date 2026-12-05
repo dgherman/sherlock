@@ -47,7 +47,7 @@
             <% when :first_tracker %>
               <p class="hint"><%= step.hint %></p>
               <% site = Site.where.not(tier: :unsupported).find_by(slug: params[:setup_site]) if params[:setup_site] %>
-              <%= render "dashboards/setup_tracker", site:, share: params[:share], error: flash[:setup_error] %>
+              <%= render "dashboards/setup_tracker", site:, choices: params.permit(:you, :availability, :key_owner), error: flash[:setup_error] %>
             <% when :invites %>
               <p class="hint"><%= step.hint %></p>
               <%# A full page load: the dashboard after setup brings the chart script, and Turbo would reload for it and

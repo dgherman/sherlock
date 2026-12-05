@@ -93,3 +93,14 @@ animebytes:
   base_url: https://animebytes.tv
   api_key_url: https://animebytes.tv/user.php?action=edit
   key_instructions: Your API key is in your account settings.
+
+passthepopcorn:
+  slug: passthepopcorn
+  name: PassThePopcorn
+  short_name: PTP
+  engine: user_script
+  tier: beta
+  base_url: https://passthepopcorn.me
+  is_required_ratio_supported: true
+  key_owner: user_script
+  is_user_script_supported: true

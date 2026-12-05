@@ -43,6 +43,18 @@
           </details>
         <% end %>
       </div>
+    <% elsif @connection.reported? %>
+      <div class="p-4">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <p class="font-medium">How Sherlock reads it</p>
+            <p class="hint">It doesn't. The user script in your browser sends <%= @connection.external_username %>'s stats as you browse <%= @connection.site.name %>, at most once an hour. They're saved as self-reported. Last update <%= time_ago @connection.polled_at %>.</p>
+          </div>
+          <%= status_tag @connection %>
+        </div>
+        <%= render "connections/script_problem", connection: @connection %>
+        <%= link_to settings_user_script_path, class: "link mt-3 inline-flex items-center gap-1.5 text-sm" do %><i class="bi bi-puzzle" aria-hidden="true"></i> User script settings<% end %>
+      </div>
     <% elsif @connection.is_key_owner? %>
       <div class="flex items-center justify-between gap-4 p-4">
         <div>
@@ -105,12 +117,44 @@
         <span class="switch-thumb"></span>
       <% end %>
     </div>
+    <% if @connection.reported? && @connection.site.user_script_history? %>
+      <% imported = @connection.snapshots.source_tracker_history %>
+      <% on = @connection.history_wanted? %>
+      <div class="flex items-center justify-between gap-4 p-4">
+        <div>
+          <p class="font-medium">Stats tab history</p>
+          <p class="hint">
+            <% if @connection.history_imported_at %>
+              <% from, to = imported.minimum(:created_at), imported.maximum(:created_at) %>
+              <%= from ? "Imported #{pluralize(number_with_delimiter(imported.count), "update")} from #{l from.in_time_zone.to_date, format: "%B %-d, %Y"} to #{l to.in_time_zone.to_date, format: "%B %-d, %Y"}, from before Sherlock's first update." : "Imported. #{@connection.site.name} had no history from before Sherlock's first update." %>
+              Turning it off deletes them. What Sherlock collected itself stays.
+            <% elsif on %>
+              The script sends it with its next update from <%= @connection.site.name %>.
+            <% elsif @connection.is_history_available? %>
+              Your stats tab on <%= @connection.site.name %> has history from before Sherlock's first update. Import it to see it in your charts.
+            <% else %>
+              The script didn't find a stats tab on your <%= @connection.site.name %> profile. If you unlock one, you can import its history here.
+            <% end %>
+          </p>
+        </div>
+        <%= button_to settings_connection_history_import_path(@connection), method: on ? :delete : :post,
+              form_class: "inline-flex", class: "switch shrink-0", role: "switch", disabled: !on && !@connection.is_history_available?,
+              aria: { checked: on, label: "Import stats tab history" },
+              data: ({ turbo_confirm: "Delete the #{number_with_delimiter(imported.count)} imported updates? What Sherlock collected itself stays." } if imported.exists?) do %>
+          <span class="switch-thumb"></span>
+        <% end %>
+      </div>
+    <% end %>
     <div class="flex items-center justify-between gap-4 p-4">
       <% if @connection.paused? %>
-        <div><p class="font-medium">Updates are paused</p><p class="hint">Sherlock doesn't contact <%= @connection.site.display_name %> until you resume.</p></div>
+        <div><p class="font-medium">Updates are paused</p><p class="hint"><%= @connection.reported? ? "Sherlock ignores what the script sends until you resume." : "Sherlock doesn't contact #{@connection.site.display_name} until you resume." %></p></div>
         <%= button_to "Resume", settings_connection_pause_path(@connection), method: :delete, class: "btn-secondary" %>
       <% else %>
-        <div><p class="font-medium">Hourly updates</p><p class="hint">Pause to stop contacting <%= @connection.site.display_name %>. Your history stays.</p></div>
+        <% if @connection.reported? %>
+          <div><p class="font-medium">Hourly updates</p><p class="hint">Pause to ignore what the script sends. Your history stays.</p></div>
+        <% else %>
+          <div><p class="font-medium">Hourly updates</p><p class="hint">Pause to stop contacting <%= @connection.site.display_name %>. Your history stays.</p></div>
+        <% end %>
         <%= button_to "Pause", settings_connection_pause_path(@connection), class: "btn-secondary" %>
       <% end %>
     </div>

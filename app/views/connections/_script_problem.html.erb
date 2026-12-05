@@ -1,0 +1,14 @@
+<%# Why a tracker the user script reads isn't updating: what the script or Sherlock last refused, or no
+    update for days. On the tracker's pages and its settings. %>
+<%# locals: (connection:) %>
+<% if connection.reported? && (connection.error_message || connection.report_overdue?) %>
+  <div class="mt-3 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3 text-sm" role="alert">
+    <% if connection.error_message %>
+      <p class="font-medium text-ink"><%= connection.error_message %></p>
+      <p class="mt-1 text-ink-soft">The user script couldn't send your <%= connection.site.name %> stats. This goes away with the next update it sends.</p>
+    <% else %>
+      <p class="font-medium text-ink">No update from the user script for <%= time_ago_in_words connection.polled_at %></p>
+      <p class="mt-1 text-ink-soft">It only sends while you browse <%= connection.site.name %> in a browser that has it. <%= link_to "Check the script", settings_user_script_path, class: "link" %></p>
+    <% end %>
+  </div>
+<% end %>

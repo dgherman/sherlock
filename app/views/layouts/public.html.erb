@@ -12,5 +12,8 @@
       <%= render "shared/footer" %>
     </div>
     <%= render "shared/toasts" %>
+    <%# Signed out: the user script forgets this browser's link (show.js.erb, link), so it stops sending
+        for whoever used Sherlock here last. Signing in links it again. %>
+    <% unless authenticated? %><div id="sherlock-user-script" data-unlink hidden></div><% end %>
   </body>
 </html>

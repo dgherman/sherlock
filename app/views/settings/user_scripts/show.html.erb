@@ -1,0 +1,57 @@
+<%= render layout: "settings/frame" do %>
+  <section class="card divide-y divide-line">
+    <header class="flex items-start gap-3 p-5">
+      <i class="bi bi-puzzle text-2xl leading-8 text-accent" aria-hidden="true"></i>
+      <div class="min-w-0 flex-1">
+        <h2 class="font-medium text-ink">User script</h2>
+        <p class="text-sm text-ink-soft">On some trackers, a small script in your own browser sends Sherlock the stats your profile shows you, while you browse. Sherlock never contacts those trackers for you. Install it once in each browser you use; it covers every tracker.</p>
+      </div>
+    </header>
+    <div class="p-5">
+      <%= render "user_scripts/setup" %>
+    </div>
+
+    <%# The script finds the switch on this page, shows what this browser has, and changes it. Without the
+        script it stays off and disabled. %>
+    <div class="flex items-center justify-between gap-4 p-5">
+      <div>
+        <p class="font-medium">Update messages</p>
+        <p class="hint">A short message on the tracker each time the script sends your stats. The first one and problems always show. Only for this browser.</p>
+      </div>
+      <button type="button" class="switch shrink-0" role="switch" aria-checked="false" aria-label="Update messages" disabled data-user-script-messages>
+        <span class="switch-thumb"></span>
+      </button>
+    </div>
+
+    <div class="p-5">
+      <p class="font-medium">Trackers it sends</p>
+      <% if @connections.empty? && Current.user.waiting_sites.empty? %>
+        <p class="hint">None yet. <%= link_to "Add a tracker", tracker_selection_path, class: "link" %> that Sherlock reads with the script.</p>
+      <% else %>
+        <ul class="mt-2 divide-y divide-line text-sm">
+          <% @connections.each do |connection| %>
+            <li class="flex items-center gap-3 py-2">
+              <%= site_mark connection.site, size: "size-5" %>
+              <%= link_to connection.site.display_name, settings_connection_path(connection), class: "flex-1 truncate hover:text-accent" %>
+              <% if connection.error_message || connection.report_overdue? %><i class="bi bi-exclamation-triangle text-warn" title="<%= connection.error_message || "No update for #{time_ago_in_words connection.polled_at}" %>"></i><% end %>
+              <span class="hint">Last update <%= time_ago connection.polled_at %></span>
+            </li>
+          <% end %>
+          <% Current.user.waiting_sites.each do |site| %>
+            <li class="flex items-center gap-3 py-2">
+              <%= site_mark site, size: "size-5 opacity-60" %>
+              <%= link_to site.display_name, new_site_connection_path(site_slug: site.slug), class: "flex-1 truncate text-muted hover:text-accent" %>
+              <span class="hint">Waiting for the first update</span>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+
+    <div class="flex items-center justify-between gap-4 p-5">
+      <div><p class="font-medium">Linked browsers</p><p class="hint">Unlink every browser the script was linked in, like one you no longer use. Each one starts sending again once you open Sherlock in it.</p></div>
+      <%= button_to "Unlink all", settings_user_script_token_path, method: :delete, class: "btn-secondary",
+            form: { data: { turbo_confirm: "Unlink every browser? Open Sherlock again in each one you still use." } } %>
+    </div>
+  </section>
+<% end %>

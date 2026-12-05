@@ -15,12 +15,26 @@
       </div>
     </div>
     <div class="flex min-h-[calc(100vh-var(--topbar-h))]">
-      <aside class="sticky top-topbar hidden h-[calc(100vh-var(--topbar-h))] w-60 shrink-0 flex-col border-r border-line bg-sunken px-3 py-4 md:flex">
+      <% width, collapsed = sidebar_layout %>
+      <aside class="sidebar sticky top-topbar hidden h-[calc(100vh-var(--topbar-h))] shrink-0 flex-col border-r border-line bg-sunken px-3 py-4 md:flex"
+             style="width: <%= collapsed ? ApplicationHelper::SIDEBAR_COLLAPSED : width %>px" data-collapsed="<%= collapsed %>"
+             data-controller="sidebar" data-sidebar-width-value="<%= width %>">
         <%= render "layouts/nav" %>
+        <button type="button" class="nav-link mt-0.5 cursor-pointer text-muted" data-action="sidebar#toggle" title="<%= collapsed ? "Expand sidebar" : "Collapse sidebar" %>" aria-expanded="<%= !collapsed %>" data-sidebar-target="toggle">
+          <i class="bi bi-layout-sidebar text-[15px]" aria-hidden="true"></i><span>Collapse</span>
+        </button>
+        <div class="absolute inset-y-0 -right-1 w-2 cursor-col-resize hover:bg-accent/30 active:bg-accent/40" role="separator" aria-orientation="vertical"
+             aria-label="Resize sidebar" aria-valuemin="<%= ApplicationHelper::SIDEBAR_MIN %>" aria-valuemax="<%= ApplicationHelper::SIDEBAR_MAX %>" aria-valuenow="<%= width %>" tabindex="0"
+             data-sidebar-target="handle" data-action="pointerdown->sidebar#resize keydown->sidebar#nudge dblclick->sidebar#reset"></div>
       </aside>
 
       <div class="min-w-0 flex-1">
         <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+          <%# The setup steps do the same job on their own page, and the script reads only one element. %>
+          <% unless content_for?(:user_script_setup) %>
+            <% scripted = Current.user.connections.includes(:site).order(:id).select(&:reported?).map(&:site) | Current.user.waiting_sites %>
+            <%= render "user_scripts/prompt", sites: scripted if scripted.any? %>
+          <% end %>
           <%= yield %>
         </main>
         <%= render "shared/footer" %>

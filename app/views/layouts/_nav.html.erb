@@ -7,7 +7,9 @@
 
   <p class="eyebrow mt-5 mb-1 px-2.5">Trackers</p>
   <% Current.user.connections.includes(:site).ordered.each do |connection| %>
-    <%= link_to connection_path(connection), class: "nav-link", aria: { current: ("page" if request.path.start_with?(connection_path(connection))) } do %>
+    <%# /trackers/1 and its subpages, but not /trackers/18. %>
+    <% path = connection_path(connection) %>
+    <%= link_to path, class: "nav-link", title: connection.site.display_name, aria: { current: ("page" if request.path == path || request.path.start_with?("#{path}/")) } do %>
       <%= site_mark connection.site, size: "size-5" %>
       <span class="flex-1 truncate"><%= connection.site.display_name %></span>
       <% if connection.ok? %>
@@ -17,14 +19,23 @@
       <% end %>
     <% end %>
   <% end %>
-  <%= link_to tracker_selection_path, class: "nav-link text-muted" do %>
+  <%# Set up with the user script, until its first update adds the tracker. %>
+  <% Current.user.waiting_sites.each do |site| %>
+    <% path = new_site_connection_path(site_slug: site.slug) %>
+    <%= link_to path, class: "nav-link", title: "#{site.display_name}: waiting for the user script's first update", aria: { current: ("page" if request.path == path) } do %>
+      <%= site_mark site, size: "size-5 opacity-60" %>
+      <span class="flex-1 truncate text-muted"><%= site.display_name %></span>
+      <span class="text-xs text-muted">Waiting</span>
+    <% end %>
+  <% end %>
+  <%= link_to tracker_selection_path, class: "nav-link text-muted", title: "Add tracker" do %>
     <i class="bi bi-plus-lg text-[15px]"></i><span>Add tracker</span>
   <% end %>
 </nav>
 
 <%# Admins only, while update checks are on and found a newer version. Closing it lasts until the next one. %>
 <% if (version = Current.user.update_notice) %>
-  <div class="mb-3 flex items-start gap-2.5 rounded-lg border border-line bg-surface p-3 text-sm shadow-xs" role="status">
+  <div class="sidebar-notice mb-3 flex items-start gap-2.5 rounded-lg border border-line bg-surface p-3 text-sm shadow-xs" role="status">
     <i class="bi bi-stars text-base text-accent" aria-hidden="true"></i>
     <div class="min-w-0 flex-1">
       <p class="font-medium text-ink">Sherlock <%= version %> is out</p>

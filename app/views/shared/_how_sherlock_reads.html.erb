@@ -8,7 +8,10 @@
     see, so your paranoia settings apply. Sherlock shows your stats only to you.</p>
   <p>For trackers that don't allow this, run your own Sherlock with your own API key. It's simple
     <%= link_to "with Docker", "#{Rails.configuration.x.source_url}#run-it-yourself-with-docker", class: "link", target: "_blank", rel: "noopener" %>.</p>
-<% else %>
+<% elsif sites.any? { !_1.user_script_key? } %>
   <p>You add one API key per tracker. Sherlock only reads your stats with it.</p>
   <p>Your keys are encrypted. The person running Sherlock could decrypt them in theory, but the code doesn't, except to send each key to its own tracker.</p>
+<% end %>
+<% if (scripted = sites.select(&:user_script_key?)).any? %>
+  <p>On <%= scripted.map(&:name).to_sentence %>, you give Sherlock no key at all. A user script in your own browser sends Sherlock what your profile shows you, while you browse. Sherlock marks those numbers self-reported.</p>
 <% end %>

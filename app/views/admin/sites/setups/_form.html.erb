@@ -1,60 +1,102 @@
-<%# Adding a tracker as its admin: the same key and test as on a self-hosted Sherlock, plus whether people
-    the admin invites can track their stats there too (Admin::Sites::SetupsController). Used on the
-    dashboard and in Admin → Sites, and to change it later. %>
-<%# locals: (site:, share:, error:, from: nil) %>
+<%# Setting a tracker up as its admin (Admin::Sites::SetupsController), in two questions: how Sherlock reads
+    the admin's own account, and who else may add the tracker and how. Options the tracker can't do stay in
+    view with the reason. Used on the dashboard and in Admin → Sites, and to change it later. %>
+<%# locals: (site:, choices:, error:, from: nil) %>
 <% own = Current.user.connections.find_by(site:) %>
 <% others = site.connections.where.not(user: Current.user).count %>
-<%# Sharing starts ticked on a new tracker members opt in to, since nobody hands over a key there. Where
-    members would give their own key, the admin ticks it only after checking the tracker's rules. %>
-<% shared = share.nil? ? (site.off? ? site.opt_in_possible? : site.everyone?) : share == "1" %>
+<% owners = Site::MEMBER_METHODS.keys %>
+<%# A new tracker starts on the way that asks members for the least: an opt-in link or the script, which
+    take no key from them. Own keys only where nothing else works, and the admin checks the rules first. %>
+<% stored_owner = site.key_owner_possible?(site.key_owner) && !site.off? ? site.key_owner : %w[instance user_script member].find { site.key_owner_possible?(_1) } %>
+<% stored_availability = site.off? ? (stored_owner == "member" ? "granted" : "everyone") : site.availability %>
+<% key_owner = choices[:key_owner].presence || stored_owner %>
+<% availability = choices[:availability].presence || stored_availability %>
+<% you = choices[:you].presence || (site.user_script? || own&.reported? ? "script" : "key") %>
 
 <% if error %>
   <div class="mt-4 rounded-lg border border-down/30 bg-down-soft px-4 py-3 text-sm text-down" role="alert"><p class="font-medium"><%= error %></p></div>
 <% end %>
 
-<%= form_with scope: :connection, url: admin_site_setup_path(site), class: "mt-4 space-y-5",
-      data: { turbo_frame: "_top", controller: "submitting", submitting_label_value: "Testing your key…" } do |form| %>
+<%= form_with scope: :connection, url: admin_site_setup_path(site), class: "mt-4 max-w-2xl space-y-5",
+      data: { turbo_frame: "_top", controller: "submitting tracker-setup", submitting_label_value: "Saving…",
+              tracker_setup_availability_value: (stored_availability unless site.off?), tracker_setup_key_owner_value: (stored_owner unless site.off?) } do |form| %>
   <%= hidden_field_tag :from, from if from %>
 
-  <% if own %>
-    <p class="flex items-center gap-2 text-sm text-ink-soft"><i class="bi bi-check-circle-fill text-up" aria-hidden="true"></i>Your <%= site.name %> account is on Sherlock as <%= own.external_username %>.</p>
-  <% end %>
-  <% if !own || site.instance_key? || site.opt_in_possible? %>
-    <div class="max-w-xl space-y-4">
-      <% if site.needs_username? %>
-        <div>
-          <%= form.label :username, "Your #{site.name} username", class: "label" %>
-          <%= form.text_field :username, autocomplete: "off", spellcheck: false, class: "input mt-1" %>
-        </div>
-      <% end %>
+  <section class="overflow-hidden rounded-xl border border-line">
+    <header class="flex items-start gap-3 border-b border-line bg-sunken px-4 py-3">
+      <i class="bi bi-person text-lg leading-6 text-muted" aria-hidden="true"></i>
       <div>
-        <%= form.label :api_key, "Your #{site.name} #{site.hdbits? ? "passkey" : "API key"}", class: "label" %>
-        <%= render "shared/secret_field", form:, class: "mt-1 py-2.5", placeholder: (own ? "Saved. Leave empty to keep it." : "•" * 24) %>
-        <p class="hint mt-1">
-          <%= site.opt_in_possible? ? "Give it the User permission, so it can read profiles." : site.key_instructions %>
-          <% if site.api_key_url %><%= link_to site.api_key_url, class: "link whitespace-nowrap", target: "_blank", rel: "noopener noreferrer" do %>Open <%= site.name %> settings <i class="bi bi-box-arrow-up-right text-xs"></i><% end %><% end %>
-        </p>
+        <h3 class="font-medium">Your account</h3>
+        <p class="hint">How Sherlock gets your own <%= site.name %> stats.<% if own %> It's on Sherlock as <%= own.external_username %>.<% end %></p>
       </div>
+    </header>
+    <div class="p-4">
+    <div class="grid gap-2 sm:grid-cols-2">
+      <%= render "admin/sites/setups/choice", name: :you, value: "key", checked: you == "key", disabled: site.user_script?,
+            title: "Your #{site.key_name}", hint: site.user_script? ? site.key_owner_impossible_reason("member") : "Sherlock asks #{site.name} for your stats once an hour." %>
+      <%= render "admin/sites/setups/choice", name: :you, value: "script", checked: you == "script", disabled: !site.is_user_script_supported?,
+            target: ("scriptYou" if site.is_user_script_supported?),
+            title: "User script", hint: site.is_user_script_supported? ? "Your browser sends your stats while you browse. Only while other members use the user script too." : site.key_owner_impossible_reason("user_script") %>
     </div>
-  <% end %>
 
-  <label class="group card flex max-w-2xl cursor-pointer items-start gap-3 p-4 hover:border-line-strong has-checked:border-accent has-checked:bg-accent-soft">
-    <%= hidden_field_tag :share, "0", id: nil %>
-    <%= check_box_tag :share, "1", shared, class: "mt-1" %>
-    <span>
-      <span class="font-medium">Let people you invite track <%= site.name %> too</span>
-      <% if site.opt_in_possible? %>
-        <span class="hint mt-1 block">They never give Sherlock a key. Your key reads their <%= site.name %> profile once they add a Sherlock link to it, and sees only what other members see.</span>
-      <% else %>
-        <span class="hint mt-1 block">Each adds their own key. Only if <%= site.name %>'s rules allow it.</span>
+    <% unless site.user_script? %>
+      <div class="mt-4 space-y-4" data-tracker-setup-target="key">
+        <% if site.needs_username? %>
+          <div>
+            <%= form.label :username, "Your #{site.name} username", class: "label" %>
+            <%= form.text_field :username, autocomplete: "off", spellcheck: false, class: "input mt-1" %>
+          </div>
+        <% end %>
+        <div>
+          <%= form.label :api_key, "Your #{site.name} #{site.key_name}", class: "label" %>
+          <%= render "shared/secret_field", form:, class: "mt-1 py-2.5", placeholder: (own&.credential || own&.is_key_owner? ? "Saved. Leave empty to keep it." : "•" * 24) %>
+          <p class="hint mt-1">
+            <%= site.opt_in_possible? ? "Give it the User permission, so it can read profiles." : site.key_instructions %>
+            <% if site.api_key_url %><%= link_to site.api_key_url, class: "link whitespace-nowrap", target: "_blank", rel: "noopener noreferrer" do %>Open <%= site.name %> settings <i class="bi bi-box-arrow-up-right text-xs"></i><% end %><% end %>
+          </p>
+        </div>
+      </div>
+    <% end %>
+    </div>
+  </section>
+
+  <section class="overflow-hidden rounded-xl border border-line">
+    <header class="flex items-start gap-3 border-b border-line bg-sunken px-4 py-3">
+      <i class="bi bi-people text-lg leading-6 text-muted" aria-hidden="true"></i>
+      <div>
+        <h3 class="font-medium">Other members on this Sherlock</h3>
+        <p class="hint">Who else can add <%= site.name %>, and how their stats come in. Only what <%= site.name %>'s rules allow.</p>
+      </div>
+    </header>
+    <div class="p-4">
+    <div class="grid gap-2 sm:grid-cols-2">
+      <%= render "admin/sites/setups/choice", name: :availability, value: "granted", checked: availability == "granted",
+            title: "Only people you pick", hint: "Pick them on their page in the Invite tree." %>
+      <%= render "admin/sites/setups/choice", name: :availability, value: "everyone", checked: availability == "everyone",
+            title: "Everyone you invite", hint: "Anyone on this Sherlock can add #{site.name}." %>
+    </div>
+
+    <p class="label mt-5">How their stats come in</p>
+    <div class="mt-2 grid gap-2">
+      <% { "member" => [ "Their own #{site.key_name}", "Each member gives Sherlock their #{site.key_name}, and Sherlock asks #{site.name} once an hour." ],
+           "instance" => [ "Opt-in link", "Your #{site.key_name} reads their profile, as other members see it, once they put their Sherlock link on it. They never give Sherlock a key." ],
+           "user_script" => [ "User script", "The script in their browser sends what their own profile shows them. They never give Sherlock #{site.passkey_credential? ? "their passkey" : "a key"}. Self-reported, and kept off the leaderboard." ] }.each do |owner, (title, hint)| %>
+        <% possible = site.key_owner_possible?(owner) %>
+        <%= render "admin/sites/setups/choice", name: :key_owner, value: owner, checked: key_owner == owner, disabled: !possible,
+              title:, hint: possible ? hint : site.key_owner_impossible_reason(owner) %>
       <% end %>
-      <%# Only once unticked, which is when it happens; the card is white then. %>
-      <% if others.positive? && site.everyone? %><span class="mt-2 flex items-center gap-1.5 text-sm text-warn group-has-checked:hidden"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Saving stops updates for <%= pluralize others, "member" %>.</span><% end %>
-    </span>
-  </label>
+    </div>
+
+    <% if others.positive? && !site.off? %>
+      <p class="mt-3 flex items-center gap-1.5 text-sm text-warn" data-tracker-setup-target="changed" hidden>
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i><%= pluralize others, "member" %> track <%= site.name %> now. Saving this can stop their updates until they follow the new way.
+      </p>
+    <% end %>
+    </div>
+  </section>
 
   <%= form.button class: "btn-primary px-5 py-2.5 text-base", data: { submitting_target: "button" } do %>
     <i class="bi bi-arrow-repeat inline-block animate-spin" data-submitting-target="spinner" hidden aria-hidden="true"></i>
-    <span data-submitting-target="label"><%= own ? "Save" : "Test and add #{site.name}" %></span> <i class="bi bi-arrow-right"></i>
+    <span data-submitting-target="label"><%= own || !site.off? ? "Save" : "Add #{site.name}" %></span> <i class="bi bi-arrow-right"></i>
   <% end %>
 <% end %>

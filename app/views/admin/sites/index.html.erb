@@ -9,7 +9,7 @@
       <% if active.any? %>
         <section class="card mt-3 overflow-x-auto">
           <table class="table">
-            <thead><tr><th>Site</th><th>Set up for</th><th>Members</th><th></th></tr></thead>
+            <thead><tr><th>Site</th><th>You</th><th>Other members</th><th>Members</th><th></th></tr></thead>
             <tbody>
               <% active.sort_by { _1.name.downcase }.each do |site| %>
                 <% members = @connection_counts.fetch(site.id, 0) %>
@@ -19,14 +19,15 @@
                   <td>
                     <span class="flex items-center gap-2"><%= site_mark site, size: "size-5" %><%= link_to site.name, admin_site_path(site), class: "link" %><span class="hint font-mono text-xs"><%= site.short_name %></span><% if site.beta? %><span class="tag-warn">Beta</span><% end %></span>
                   </td>
-                  <td>
-                    <% if site.paused? %>
-                      <span class="text-down">Paused<%= " until #{clock(site.paused_until)}" if site.paused_until %>: <%= site.pause_message %></span>
-                    <% else %>
-                      <%= Site::AUDIENCES.fetch(site.audience) %>
-                      <% if site.audience == :only_me && (grants = @grant_counts.fetch(site.id, 0)).positive? %><span class="hint"> and <%= pluralize grants, "person" %> you picked</span><% end %>
-                    <% end %>
-                  </td>
+                  <% if site.paused? %>
+                    <td colspan="2"><span class="text-down">Paused<%= " until #{clock(site.paused_until)}" if site.paused_until %>: <%= site.pause_message %></span></td>
+                  <% else %>
+                    <td><%= own_tracking_label site, @own_connections[site.id] %></td>
+                    <td>
+                      <%= members_tracking_label site %>
+                      <% if site.granted? %><span class="hint block text-xs"><%= pluralize @grant_counts.fetch(site.id, 0), "person" %> picked</span><% end %>
+                    </td>
+                  <% end %>
                   <td>
                     <span class="num"><%= number_with_delimiter members %></span>
                     <% if issues.any? %><span class="mt-0.5 block text-xs text-warn"><%= issues.to_sentence %></span><% end %>

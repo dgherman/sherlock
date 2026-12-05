@@ -2,6 +2,13 @@ class Connection < ApplicationRecord
   FAILURES_BEFORE_FAILING = 3
   # "Update now" and "Test now" leave a tracker alone for this long after it was last asked.
   RECENT = 15.minutes
+  # A user script sends once an hour. Sooner reports, like one from a second browser, are dropped.
+  REPORT_INTERVAL = 50.minutes
+  # A tracker the user script reads is overdue after this long without an update: the member may have
+  # lost the script, or not browsed the tracker.
+  REPORT_OVERDUE_AFTER = 3.days
+  # PassThePopcorn's stats tab has about 250 points: hourly for a week, daily for a month, weekly for a year.
+  HISTORY_LIMIT = 2_000
 
   belongs_to :user
   belongs_to :site
@@ -13,6 +20,9 @@ class Connection < ApplicationRecord
   # needs_check: on an instance-key site, Sherlock stopped reading the member's profile until they click
   # Check, because their opt-in link is gone, the account is disabled, or the profile hides too much.
   enum :status, { ok: "ok", failing: "failing", needs_key: "needs_key", paused: "paused", needs_check: "needs_check" }
+  # Whether the member wants the history their tracker shows them imported (import_history!). The script
+  # asks while it's undecided.
+  enum :history_import, { undecided: "undecided", wanted: "wanted", declined: "declined" }, prefix: :history
 
   validates :site_id, uniqueness: { scope: :user_id, message: "is already added" }
   validates :color, format: { with: /\A#[0-9a-f]{6}\z/, message: "must be a hex color like #1f7fa6" }, allow_nil: true
@@ -20,13 +30,14 @@ class Connection < ApplicationRecord
 
   # Only trackers the user may still use (Site.available_to): taking back a grant stops its polls, and
   # so does a paused site. A connection also needs what its site reads with: the member's key, or on an
-  # instance-key site the code of their opt-in link, or for the key's own account, the key.
+  # instance-key site the code of their opt-in link, or for the key's own account, the key. On a site whose
+  # members use the user script, only an admin's own key is polled; the rest come in by themselves.
   scope :pollable, -> {
     where(status: %i[ok failing]).joins(:user, :site).merge(User.enabled).where(<<~SQL)
       (sites.availability = 'everyone' OR (sites.availability = 'granted' AND (users.is_admin OR EXISTS (
         SELECT 1 FROM site_grants WHERE site_grants.user_id = connections.user_id AND site_grants.site_id = connections.site_id))))
       AND (sites.pause_reason IS NULL OR sites.paused_until <= now())
-      AND ((sites.key_owner = 'member' AND connections.credential IS NOT NULL)
+      AND ((sites.key_owner IN ('member', 'user_script') AND connections.credential IS NOT NULL)
         OR (sites.key_owner = 'instance' AND (connections.profile_code IS NOT NULL OR connections.is_key_owner)))
     SQL
   }
@@ -41,7 +52,7 @@ class Connection < ApplicationRecord
   # Saved only after the tracker accepted the key, together with the first snapshot.
   # stats: what the tracker answered for this key already, so it isn't asked twice (Admin::Sites::SetupsController).
   def self.connect!(user:, site:, api_key:, stats: nil)
-    raise Engines::Error, "#{site.name} can't be added." unless site.available_to?(user) && site.member_key?
+    raise Engines::Error, "#{site.name} can't be added." unless site.available_to?(user) && site.key_allowed_for?(user)
     raise Engines::Error, "You already added #{site.name}." if user.connections.exists?(site:)
     raise Engines::Error, "Sherlock is full for #{site.name} right now." if site.full?
 
@@ -92,6 +103,88 @@ class Connection < ApplicationRecord
     end
   end
 
+  # Stats a member's user script read on the tracker in their own browser (UserScripts::ReportsController).
+  # The first report adds the tracker. Returns whether it saved a snapshot: a report sooner than
+  # REPORT_INTERVAL after the last one, or while updates are paused, is dropped.
+  def self.report!(user:, site:, stats:)
+    raise Engines::Error, "#{site.name} can't be added." unless site.available_to?(user) && site.reported_by?(user)
+    raise Engines::Error, "Sherlock needs your uploaded and downloaded amounts." unless stats.trackable?
+
+    if (connection = user.connections.find_by(site:))
+      return connection.report!(stats)
+    end
+
+    transaction do
+      site.lock!
+      raise Engines::Error, "This #{site.name} account is already on Sherlock." if site.account_taken?(stats.external_user_id)
+
+      connection = user.connections.create!(site:, external_user_id: stats.external_user_id,
+        external_username: stats.external_username, polled_at: Time.current)
+      connection.snapshots.create!(stats.snapshot_attributes.merge(source: :user_script))
+      user.pending_connections.where(site:).delete_all
+    end
+    true
+  end
+
+  def report_overdue?
+    reported? && !paused? && polled_at < REPORT_OVERDUE_AFTER.ago
+  end
+
+  def report!(stats)
+    raise Engines::Error, "Sherlock reads #{site.name} with your key, not the user script." unless reported?
+    raise Engines::Error, "That's another #{site.name} account than #{external_username}." if stats.external_user_id != external_user_id
+    return false if paused? || polled_at > REPORT_INTERVAL.ago
+
+    record(stats, source: :user_script)
+    true
+  end
+
+  # History the tracker shows the member, like PassThePopcorn's stats tab, read by the user script: points
+  # with a time in milliseconds, uploaded, downloaded and bonus points. Only points from before the first
+  # update Sherlock collected are kept, so imported history never mixes with what Sherlock saw itself, and
+  # importing again adds nothing it already has. Returns how many points were added.
+  def import_history!(points, user_id:)
+    raise Engines::Error, "Sherlock reads #{site.name} with your key, not the user script." unless reported?
+    raise Engines::Error, "That's another #{site.name} account than #{external_username}." if user_id != external_user_id
+    raise ArgumentError, "That's more history than Sherlock takes." if points.size > HISTORY_LIMIT
+
+    collected_from = snapshots.where.not(source: :tracker_history).minimum(:created_at) || Time.current
+    known = snapshots.source_tracker_history.pluck(:created_at).to_set(&:to_i)
+    rows = points.filter_map do |point|
+      at = Time.at(Integer(point[:at].to_s) / 1000).utc
+      uploaded, downloaded = Integer(point[:uploaded].to_s), Integer(point[:downloaded].to_s)
+      bonus_points = point[:bonus_points].nil? ? nil : BigDecimal(point[:bonus_points].to_s).round(2)
+      raise ArgumentError, "History must be numbers of 0 or more." if [ uploaded, downloaded, bonus_points || 0 ].any?(&:negative?)
+      next unless at.year >= 2000 && at < collected_from && known.add?(at.to_i)
+
+      # The stats tab has no ratio, but it's exact from the totals. Too large to keep is like no download.
+      ratio = (BigDecimal(uploaded) / downloaded).round(4) if downloaded.positive?
+      { uploaded:, downloaded:, ratio: (ratio if ratio && ratio < 10**8), bonus_points:, source: "tracker_history",
+        created_at: at, updated_at: at }
+    end
+
+    transaction do
+      snapshots.insert_all!(rows) if rows.any?
+      update!(history_import: :wanted, history_imported_at: Time.current)
+    end
+    rows.size
+  rescue TypeError, FloatDomainError
+    raise ArgumentError, "History must be numbers."
+  end
+
+  # Only the member does this, on Sherlock. The script never removes history.
+  def remove_history!
+    transaction do
+      snapshots.source_tracker_history.delete_all
+      update!(history_import: :declined, history_imported_at: nil)
+    end
+  end
+
+  # Whether the script should send the tracker's history with its next report.
+  def history_needed?
+    history_wanted? && history_imported_at.nil? && is_history_available?
+  end
+
   # When the instance key turns out to be this account's own (Site#use_instance_key!).
   def read_with_instance_key!
     update!(is_key_owner: true, credential: nil, profile_code: nil, error_message: nil, failure_count: 0,
@@ -121,6 +214,7 @@ class Connection < ApplicationRecord
   def replace_key!(api_key)
     refuse_unless_available!
     raise Engines::Error, "#{site.name} reads your profile on this Sherlock, not a key." if site.instance_key?
+    raise Engines::Error, "#{site.name} gets your stats from the user script on this Sherlock, not a key." unless site.key_allowed_for?(user)
 
     stats = site.adapter.fetch(api_key)
     if stats.external_user_id != external_user_id
@@ -173,13 +267,18 @@ class Connection < ApplicationRecord
   end
 
   def next_poll_at
-    user.next_poll_at if ok? || failing?
+    user.next_poll_at if (ok? || failing?) && !reported?
   end
 
   # Whether "Update now" may ask the tracker. Profiles read with the admin's key wait for the hourly poll,
-  # except for admins.
+  # except for admins. Sherlock never asks a tracker a user script reads.
   def updatable_now?
-    site.member_key? || user.is_admin?
+    !reported? && (site.member_key? || user.is_admin?)
+  end
+
+  # Whether the user script sends this tracker's stats, rather than Sherlock asking for them.
+  def reported?
+    site.user_script_key? && credential.nil?
   end
 
   # "Update now" and "Test now" skip a tracker asked this recently.
@@ -220,9 +319,9 @@ class Connection < ApplicationRecord
       end
     end
 
-    def record(stats)
+    def record(stats, source: :api)
       transaction do
-        snapshots.create!(stats.snapshot_attributes)
+        snapshots.create!(stats.snapshot_attributes.merge(source:))
         update!(status: status_after_success, polled_at: Time.current, error_message: nil, failure_count: 0,
           external_username: stats.external_username)
       end

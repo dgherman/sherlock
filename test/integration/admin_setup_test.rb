@@ -22,14 +22,15 @@ class AdminSetupTest < ActionDispatch::IntegrationTest
 
     patch admin_settings_path, params: { instance_setting: { tracker_contact: "admin on IRC" } }, headers: { "Referer" => dashboard_url }
     get dashboard_path(setup_site: "redacted")
-    assert_select "input[type=checkbox][name=share]"
+    assert_select "input[type=radio][name=key_owner][value=instance][checked]", message: "a new tracker starts on the opt-in link where it can"
 
     stub_redacted_success do
-      post admin_site_setup_path("redacted"), params: { share: "1", from: "dashboard", connection: { api_key: "admin-key" } }
+      post admin_site_setup_path("redacted"), params: { you: "key", availability: "everyone", key_owner: "instance", from: "dashboard", connection: { api_key: "admin-key" } }
     end
     assert_redirected_to dashboard_path
     site = sites(:redacted).reload
-    assert_equal :opt_in, site.audience
+    assert site.instance_key?
+    assert site.everyone?
     connection = @admin.connections.reload.sole
     assert connection.is_key_owner?
     assert_nil connection.profile_code
@@ -65,22 +66,25 @@ class AdminSetupTest < ActionDispatch::IntegrationTest
     site = sites(:orpheus)
     site.update!(availability: :off)
     get new_admin_site_setup_path(site)
-    assert_select "span", text: /Only if Orpheus's rules allow it/, message: "Orpheus can't read profiles here, so sharing means members' own keys"
+    assert_select "input[name=key_owner][value=instance][disabled]", message: "Orpheus can't read profiles here"
+    assert_select "input[name=key_owner][value=user_script][disabled]"
+    assert_select "input[name=key_owner][value=member][checked]"
 
     stub_tracker({ "index" => [ 401, "" ] }) do
-      post admin_site_setup_path(site), params: { share: "0", connection: { api_key: "wrong" } }
+      post admin_site_setup_path(site), params: { you: "key", availability: "granted", key_owner: "member", connection: { api_key: "wrong" } }
     end
-    assert_redirected_to new_admin_site_setup_path(site, share: "0")
+    assert_response :redirect
+    assert_match %r{/admin/sites/orpheus/setup/new\?.*availability=granted}, response.location, "the choices come back with the error"
     assert site.reload.off?
     follow_redirect!
     assert_select "[role=alert]", text: /Orpheus returned 401/
 
     stub_tracker({ "index" => tracker_file("redacted", "index"), "community_stats" => tracker_file("redacted", "community_stats"),
                    "user" => tracker_file("redacted", "user") }) do
-      post admin_site_setup_path(site), params: { share: "0", connection: { api_key: "admin-key" } }
+      post admin_site_setup_path(site), params: { you: "key", availability: "granted", key_owner: "member", connection: { api_key: "admin-key" } }
     end
     assert_redirected_to admin_site_path(site)
-    assert_equal :only_me, site.reload.audience
+    assert site.reload.granted?
     assert_equal "admin-key", @admin.connections.reload.sole.credential
   end
 
@@ -89,38 +93,84 @@ class AdminSetupTest < ActionDispatch::IntegrationTest
     site = sites(:orpheus)
     stub_tracker({ "index" => tracker_file("redacted", "index"), "community_stats" => tracker_file("redacted", "community_stats"),
                    "user" => tracker_file("redacted", "user") }) do
-      post admin_site_setup_path(site), params: { share: "1", connection: { api_key: "admin-key" } }
+      post admin_site_setup_path(site), params: { you: "key", availability: "everyone", key_owner: "member", connection: { api_key: "admin-key" } }
     end
-    assert_equal :own_keys, site.reload.audience
+    assert site.reload.everyone?
+    assert site.member_key?
 
-    post admin_site_setup_path(site), params: { share: "0" }
-    assert_equal :only_me, site.reload.audience, "the admin's account is on already, so no key is needed to change this"
+    post admin_site_setup_path(site), params: { you: "key", availability: "granted", key_owner: "member" }
+    assert site.reload.granted?, "the admin's account is on already, so no key is needed to change this"
   end
 
   test "unsharing a tracker read with the admin's key asks for the admin's own key, and keeps their account" do
     InstanceSetting.current.update!(tracker_contact: "admin on IRC")
-    stub_redacted_success { post admin_site_setup_path("redacted"), params: { share: "1", connection: { api_key: "admin-key" } } }
+    stub_redacted_success { post admin_site_setup_path("redacted"), params: { you: "key", availability: "everyone", key_owner: "instance", connection: { api_key: "admin-key" } } }
     connection = @admin.connections.reload.sole
 
-    post admin_site_setup_path("redacted"), params: { share: "0" }
+    stub_redacted_success { post admin_site_setup_path("redacted"), params: { you: "key", availability: "granted", key_owner: "instance" } }
+    assert sites(:redacted).reload.granted?, "only people the admin picks opt in now"
+    assert sites(:redacted).instance_key?
+
+    post admin_site_setup_path("redacted"), params: { you: "key", availability: "granted", key_owner: "member" }
     assert sites(:redacted).reload.instance_key?, "no key given, so nothing changed"
-    stub_redacted_success { post admin_site_setup_path("redacted"), params: { share: "0", connection: { api_key: "own-key" } } }
-    assert_equal :only_me, sites(:redacted).reload.audience
+    stub_redacted_success { post admin_site_setup_path("redacted"), params: { you: "key", availability: "granted", key_owner: "member", connection: { api_key: "own-key" } } }
+    assert sites(:redacted).reload.member_key?
     assert_equal "own-key", connection.reload.credential
     assert connection.ok?
   end
 
-  test "the unshare warning only shows when changing a shared tracker that others track" do
+  test "the warning about stopping members' updates is only there for a tracker others track" do
     get new_admin_site_setup_path("redacted")
-    assert_select "span", text: /Saving stops updates/, count: 0, message: "a first setup: the tracker is off"
+    assert_select "[data-tracker-setup-target=changed]", count: 0, message: "a first setup: the tracker is off"
 
     sites(:redacted).update!(availability: "everyone")
     get new_admin_site_setup_path("redacted")
-    assert_select "span", text: "Saving stops updates for 2 members."
+    assert_select "[data-tracker-setup-target=changed][hidden]", text: /2 members track Redacted now/
+  end
+
+  test "on HDBits the admin keeps their passkey while only the people they pick use the user script" do
+    InstanceSetting.current.update!(tracker_contact: "admin on IRC")
+    site = sites(:hdbits)
+    site.update!(is_user_script_supported: true)
+    member = users(:alice).connections.create!(site:, credential: "alice-passkey", external_user_id: "7", external_username: "alice")
+    credential = { username: "boss", passkey: "admin-passkey" }
+
+    post admin_site_setup_path(site), params: { you: "script", availability: "granted", key_owner: "member" }
+    assert_match "only come from the user script", flash[:setup_error]
+
+    stub_tracker_post(tracker_file("hdbits", "user")) do
+      post admin_site_setup_path(site), params: { you: "key", availability: "granted", key_owner: "user_script", connection: { api_key: credential[:passkey], username: credential[:username] } }
+    end
+    assert_redirected_to admin_site_path(site)
+    assert site.reload.granted?
+    assert site.user_script_key?
+    assert_equal credential.to_json, @admin.connections.find_by!(site:).credential
+    assert_nil member.reload.credential, "members' passkeys go"
+    assert member.needs_check?
+    get admin_sites_path
+    assert_select "td", text: "Your passkey"
+    assert_select "td", text: /People you pick · user script/
+  end
+
+  test "PassThePopcorn has no key, so the admin's account comes from the script too, with no contact needed" do
+    site = sites(:passthepopcorn)
+    site.update!(availability: :off)
+    get new_admin_site_setup_path(site)
+    assert_select "input[name=you][value=key][disabled]"
+    assert_select "input[name=key_owner][value=member][disabled]"
+
+    InstanceSetting.current.update!(tracker_contact: "admin on IRC")
+    post admin_site_setup_path(site), params: { you: "key", availability: "everyone", key_owner: "user_script", connection: { api_key: "k" } }
+    assert_match "no API", flash[:setup_error]
+    InstanceSetting.current.update!(tracker_contact: nil)
+
+    post admin_site_setup_path(site), params: { you: "script", availability: "everyone", key_owner: "user_script" }
+    assert_redirected_to new_site_connection_path(site_slug: "passthepopcorn")
+    assert site.reload.everyone?
   end
 
   test "no tracker before the contact" do
-    post admin_site_setup_path("redacted"), params: { share: "1", connection: { api_key: "admin-key" } }
+    post admin_site_setup_path("redacted"), params: { you: "key", availability: "everyone", key_owner: "instance", connection: { api_key: "admin-key" } }
     assert_redirected_to dashboard_path
     assert sites(:redacted).reload.member_key?
   end
@@ -172,7 +222,7 @@ class AdminSetupTest < ActionDispatch::IntegrationTest
     assert_select "h2", text: "Set up your Sherlock", count: 0
     post admin_setup_skips_path, params: { step: "invites" }
     assert_response :not_found
-    post admin_site_setup_path("redacted"), params: { share: "1", connection: { api_key: "k" } }
+    post admin_site_setup_path("redacted"), params: { you: "key", availability: "everyone", key_owner: "instance", connection: { api_key: "k" } }
     assert_response :not_found
   end
 end
