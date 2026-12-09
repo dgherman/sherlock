@@ -1,0 +1,36 @@
+      // The header on every page links the member's profile from #userinfo_username, but only shows Up. The
+      // profile's Info tab (#section2) lists "Label: value" lines: Upload and Downloaded to two decimals
+      // ("29.11 TB"), counts with [View] links after them, and no ratio, so it's worked out from those two.
+      // The page holds the passkey too, in its feed links, so only the lines named here are read.
+      async collect() {
+        const link = document.querySelector("#userinfo_username a.username[href*='user.php?id=']")
+        if (!link) return
+
+        const userId = link.getAttribute("href").match(/id=(\d+)$/)[1]
+        const doc = await fetchPage(`/user.php?id=${userId}`)
+        return { userId, username: link.textContent.trim(), stats: this.read(doc) }
+      },
+      read(doc) {
+        const lines = {}
+        for (const li of doc.querySelectorAll("#section2 .statistics li")) {
+          const [label, ...rest] = li.textContent.split(":")
+          const key = label.toLowerCase().replace(/[^a-z]/g, "")
+          if (rest.length && !(key in lines)) lines[key] = rest.join(":").replace(/[[\]]/g, "").trim()
+        }
+        const uploaded = bytes(lines.upload)
+        const downloaded = bytes(lines.downloaded)
+        return {
+          uploaded, downloaded,
+          ratio: uploaded != null && downloaded > 0 ? (uploaded / downloaded).toFixed(4) : null,
+          bonus_points: decimal(lines.bonuspoints),
+          hit_and_runs: count(lines.hnrs),
+          user_class: lines.userclass || null,
+          seeding: count(lines.seeding),
+          leeching: count(lines.leeching),
+          snatched: count(lines.snatched),
+          uploads: count(lines.uploaded),
+          forum_posts: count(lines.forumposts),
+          torrent_comments: count(lines.torrentcomments),
+          required_ratio: null,
+        }
+      },

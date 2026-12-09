@@ -30,7 +30,7 @@
                   <% end %>
                   <td>
                     <span class="num"><%= number_with_delimiter members %></span>
-                    <% if issues.any? %><span class="mt-0.5 block text-xs text-warn"><%= issues.to_sentence %></span><% end %>
+                    <% if issues.any? %><%= link_to issues.to_sentence, admin_problems_path, class: "mt-0.5 block text-xs text-warn hover:underline" %><% end %>
                   </td>
                   <td class="text-right"><%= link_to "Manage", admin_site_path(site), class: "btn-quiet" %></td>
                 </tr>

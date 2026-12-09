@@ -55,7 +55,9 @@ module StatusHelper
   end
 
   # One bucket's bar in a strip, with what happened then on hover. Mostly down is darker than a blip.
-  def status_bar(bucket, daily, height: "h-6")
+  # The hover text starts at the bar and grows towards the middle of the strip (leftwards with
+  # `toward_start`), so it stays inside cards that clip their overflow.
+  def status_bar(bucket, daily, height: "h-6", toward_start: false)
     color = case bucket.state
     when :up then "bg-up/65"
     when :none then "bg-line"
@@ -71,7 +73,7 @@ module StatusHelper
     end
     label = words.join(" · ")
     tag.span(class: "group/bar relative #{height} flex-1 max-sm:w-2 max-sm:flex-none rounded-[2px] #{color}", aria: { label: }, role: "img") do
-      tag.span(label, class: "pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-canvas group-hover/bar:block")
+      tag.span(label, class: "pointer-events-none absolute bottom-full #{toward_start ? "right-0" : "left-0"} z-10 mb-2 hidden whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs text-canvas group-hover/bar:block")
     end
   end
 

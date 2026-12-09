@@ -19,13 +19,30 @@ jobs:
           submodules: true
 
       - name: Install buildah
-        run: apt-get update -qq && apt-get install -y -qq buildah ca-certificates
+        run: apt-get update -qq && apt-get install -y -qq buildah ca-certificates curl jq
 
       - name: Build
         run: |
           buildah build --storage-driver=vfs --isolation=chroot \
             --build-arg "APP_VERSION=$TAG" \
             --tag "$IMAGE:$TAG" --tag "$IMAGE:latest" .
+
+      # Codeberg's package quota fills up with old releases and then refuses pushes (413
+      # enforcePackagesQuota). Before pushing, this deletes every release tag but the two newest, so
+      # with this one three are left, plus latest.
+      - name: Delete old images
+        env:
+          API: https://codeberg.org/api/v1/packages/whatstatus
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsS -H "Authorization: token $REGISTRY_TOKEN" "$API?type=container&q=sherlock-v2&limit=50" |
+            jq -r --arg tag "$TAG" '[.[] | select(.name == "sherlock-v2" and .version != "latest" and .version != $tag)]
+              | sort_by(.created_at) | reverse | .[2:][] | .version' |
+            while read -r version; do
+              echo "Deleting $version"
+              curl -fsS -X DELETE -H "Authorization: token $REGISTRY_TOKEN" "$API/container/sherlock-v2/$version"
+            done
 
       - name: Push
         env:

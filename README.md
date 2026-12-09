@@ -31,9 +31,11 @@ The screenshots use made-up demo data.
 
 ## Run it yourself with Docker
 
-Every release publishes an image to `codeberg.org/whatstatus/sherlock-v2`. You need Docker with
-Compose. Sherlock expects a reverse proxy in front that serves it over HTTPS (Caddy, Traefik,
-nginx). To run it over plain HTTP on a private network, set `FORCE_SSL=false`.
+Every release publishes an image to `ghcr.io/whatstatus/sherlock` for amd64 and arm64, so it also
+runs on a Raspberry Pi or an Apple Silicon Mac. The same image for amd64 only is at
+`codeberg.org/whatstatus/sherlock-v2`, with the same tags. You need Docker with Compose. Sherlock
+expects a reverse proxy in front that serves it over HTTPS (Caddy, Traefik, nginx). To run it over
+plain HTTP on a private network, set `FORCE_SSL=false`.
 
 **1. Create your secrets.** This writes `credentials/production.yml.enc` and
 `credentials/production.key`. Back up the key: without it, the saved API keys can't be decrypted.
@@ -41,7 +43,7 @@ nginx). To run it over plain HTTP on a private network, set `FORCE_SSL=false`.
 ```sh
 mkdir credentials
 docker run --rm --user "$(id -u):$(id -g)" -e APP_HOST=setup \
-  -v "$PWD/credentials:/rails/config/credentials" codeberg.org/whatstatus/sherlock-v2 sh -c '
+  -v "$PWD/credentials:/rails/config/credentials" ghcr.io/whatstatus/sherlock sh -c '
   { echo "secret_key_base: $(bin/rails secret)"; bin/rails db:encryption:init | tail -n 4; } > /tmp/credentials.yml
   EDITOR="cp /tmp/credentials.yml" bin/rails credentials:edit --environment production'
 ```
@@ -73,7 +75,7 @@ services:
       interval: 5s
 
   sherlock:
-    image: codeberg.org/whatstatus/sherlock-v2:latest
+    image: ghcr.io/whatstatus/sherlock:latest
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
@@ -98,7 +100,7 @@ Without Compose, against a Postgres you already have:
 ```sh
 docker run -d --name sherlock --restart unless-stopped -p 3000:3000 --env-file .env \
   -e DB_HOST=your-postgres-host -e SOLID_QUEUE_IN_PUMA=true \
-  -v "$PWD/credentials:/rails/config/credentials:ro" codeberg.org/whatstatus/sherlock-v2:latest
+  -v "$PWD/credentials:/rails/config/credentials:ro" ghcr.io/whatstatus/sherlock:latest
 ```
 
 **4. Start it** with `docker compose up -d`, point your proxy at port 3000 and open

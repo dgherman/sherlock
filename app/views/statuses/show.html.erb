@@ -78,7 +78,7 @@
           <div class="flex flex-row-reverse max-sm:overflow-x-auto">
             <div class="space-y-1.5 max-sm:w-max sm:flex-1">
               <% strips.each do |strip| %>
-                <div class="flex gap-px"><% strip.buckets.each do |bucket| %><%= status_bar(bucket, daily) %><% end %></div>
+                <div class="flex gap-px"><% strip.buckets.each_with_index do |bucket, i| %><%= status_bar(bucket, daily, toward_start: i >= strip.buckets.size / 2) %><% end %></div>
               <% end %>
               <div class="num flex justify-between text-muted"><span><%= status_time(@history.starts_at, daily) %></span><span><%= period_end %></span></div>
             </div>
@@ -124,4 +124,13 @@
       </tbody>
     </table></div>
   </section>
+<% end %>
+
+<%# Points members at whatstatus.info, only once an admin put a site there. %>
+<% if @is_status_public %>
+  <p class="mt-6 flex items-baseline gap-2 text-sm text-ink-soft">
+    <i class="bi bi-globe2 text-muted" aria-hidden="true"></i>
+    <span>Some of these trackers also have a public status page, for anyone without an account.
+      <%= link_to "whatstatus.info →", "https://whatstatus.info", class: "link whitespace-nowrap", target: "_blank", rel: "noopener" %></span>
+  </p>
 <% end %>

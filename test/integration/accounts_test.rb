@@ -8,6 +8,24 @@ class AccountsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal %w[created_at id updated_at user_id], Session.column_names.sort,
       "the privacy page promises no IP address or browser"
+
+    get new_session_path
+    assert_redirected_to dashboard_path, "a signed-in member skips the sign in page"
+  end
+
+  test "a session from before the shared cookie keeps working and moves to it" do
+    session = users(:alice).sessions.create!
+    jar = ActionDispatch::Request.new(Rails.application.env_config.deep_dup).cookie_jar
+    jar.signed[:session_id] = session.id
+    cookies[:session_id] = jar[:session_id]
+
+    get dashboard_path
+    assert_response :success
+    assert cookies[Authentication::SESSION_COOKIE].present?
+    assert cookies[:session_id].blank?
+
+    get dashboard_path
+    assert_response :success, "the new cookie alone signs in"
   end
 
   test "the privacy policy is public" do

@@ -1,0 +1,23 @@
+<%= render layout: "admin/frame" do %>
+  <section class="card divide-y divide-line">
+    <div class="p-5">
+      <p class="font-medium">Still updating</p>
+      <p class="hint mt-1">Sherlock asks the tracker for these every hour, and it fails every time. Stop updates to save the requests. They see why on their dashboard and start it again with a new key, or with Check again on sites that read their profile.</p>
+    </div>
+    <% @failing.each do |connection| %>
+      <%= render "admin/problems/row", connection:, detail: "#{pluralize connection.failure_count, "failed update"} in a row" %>
+    <% end %>
+    <% if @failing.none? %><p class="hint px-5 py-3">Nobody. Every member with a problem waits on themselves.</p><% end %>
+  </section>
+
+  <section class="card mt-5 divide-y divide-line">
+    <div class="p-5">
+      <p class="font-medium">Waiting on the member</p>
+      <p class="hint mt-1">Sherlock sends nothing for these until the member fixes it. They see why on their dashboard.</p>
+    </div>
+    <% @waiting.each do |connection| %>
+      <%= render "admin/problems/row", connection:, detail: safe_join([ "Last tried ", time_ago(connection.polled_at) ]) %>
+    <% end %>
+    <% if @waiting.none? %><p class="hint px-5 py-3">Nobody.</p><% end %>
+  </section>
+<% end %>

@@ -41,7 +41,7 @@
               <span class="text-ink-soft"><%= strip.target.label %></span>
               <%# On a phone the bars keep their width and scroll, starting at the latest bar. %>
               <div class="flex flex-row-reverse [scrollbar-width:none] max-sm:overflow-x-auto">
-                <div class="flex gap-px max-sm:w-max sm:flex-1"><% strip.buckets.each do |bucket| %><%= status_bar(bucket, true, height: "h-6 sm:h-8") %><% end %></div>
+                <div class="flex gap-px max-sm:w-max sm:flex-1"><% strip.buckets.each_with_index do |bucket, i| %><%= status_bar(bucket, true, height: "h-6 sm:h-8", toward_start: i >= strip.buckets.size / 2) %><% end %></div>
               </div>
               <span class="num text-right"><%= strip.uptime ? status_uptime(strip.uptime) : "–" %></span>
             </div>

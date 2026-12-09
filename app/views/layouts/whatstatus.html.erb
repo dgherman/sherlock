@@ -9,7 +9,13 @@
         <%= link_to "WhatStatus", whatstatus_root_path, class: "text-[19px] font-bold tracking-tight" %>
         <nav class="ml-auto flex items-center gap-1">
           <%= link_to "About", whatstatus_about_path, class: "topbar-link" %>
-          <%= link_to "Sign in to Sherlock →", new_session_url(host: Rails.configuration.x.app_host), class: "topbar-link whitespace-nowrap" %>
+          <%# The session cookie reaches this page only where Sherlock runs on a subdomain of it
+              (Authentication::SESSION_COOKIE_DOMAIN); elsewhere everyone gets Sign in. %>
+          <% if authenticated? %>
+            <%= link_to "Open Sherlock →", dashboard_url(host: Rails.configuration.x.app_host), class: "topbar-link whitespace-nowrap" %>
+          <% else %>
+            <%= link_to "Sign in to Sherlock →", new_session_url(host: Rails.configuration.x.app_host), class: "topbar-link whitespace-nowrap" %>
+          <% end %>
         </nav>
       </div>
     </header>

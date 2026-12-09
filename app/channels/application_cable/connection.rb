@@ -8,7 +8,7 @@ module ApplicationCable
 
     private
       def set_current_user
-        if session = Session.active.joins(:user).merge(User.enabled).find_by(id: cookies.signed[:session_id])
+        if session = Session.active.joins(:user).merge(User.enabled).find_by(id: cookies.signed[Authentication::SESSION_COOKIE])
           self.current_user = session.user
         end
       end

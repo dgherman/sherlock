@@ -1,0 +1,18 @@
+<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 text-sm">
+  <div class="min-w-0 flex-1 basis-60">
+    <p>
+      <%= link_to connection.user.username, admin_user_path(connection.user), class: "link" %>
+      <span class="hint">on <%= connection.site.display_name %></span>
+      <% if connection.user.is_disabled? %><span class="tag-down">Disabled</span><% end %>
+    </p>
+    <p class="text-ink-soft"><%= problem_description connection %></p>
+  </div>
+  <div class="flex items-center gap-3">
+    <span class="hint"><%= detail %></span>
+    <%= status_tag connection %>
+    <% if connection.stoppable? %>
+      <%= button_to "Stop updates", admin_connection_stop_path(connection), class: "btn-danger",
+            form: { data: { turbo_confirm: "Stop #{connection.user.username}'s #{connection.site.name} updates? They start again once #{connection.user.username} fixes it." } } %>
+    <% end %>
+  </div>
+</div>

@@ -123,6 +123,39 @@ module ApplicationHelper
     [ width.to_s.match?(/\A\d+\z/) ? width.to_i.clamp(SIDEBAR_MIN, SIDEBAR_MAX) : SIDEBAR_WIDTH, state == "collapsed" ]
   end
 
+  # Members whose updates fail every hour (Admin → Problems), for the badge in the sidebar and the tab.
+  # Nil at zero, so the badge goes away once the admin dealt with them.
+  def problem_badge
+    @problem_count ||= Connection.still_failing.count
+    tag.span(@problem_count, class: "num rounded-full border border-down/30 bg-down-soft px-1.5 text-xs font-medium text-down",
+      title: "#{pluralize(@problem_count, "member")} failing every update") if @problem_count.positive?
+  end
+
+  # What's wrong with a member's tracker, for admins. error_message speaks to the member ("your
+  # profile"), so the reasons Sherlock gives most get a neutral line, and the rest say "their".
+  PROBLEMS = {
+    /Sherlock link isn't on/ => "Opt-in link isn't on their profile.",
+    /profile hides your uploaded or downloaded/ => "Their profile hides uploaded or downloaded.",
+    /now reads your profile instead of your key/ => "The site switched to reading profiles. Opt-in link not added yet.",
+    /now gets your stats from the user script/ => "The site switched to the user script. Not installed yet.",
+    /now needs your own API key/ => "The site switched to members' own keys. Key not added yet.",
+    /so your key was deleted/ => "The site was turned off and their key deleted.",
+    /key may be wrong|key is for another account/ => "The tracker refused their key."
+  }.freeze
+
+  def problem_description(connection)
+    message = connection.error_message.to_s
+    if (stopped = message.match(/\AStopped after (\d+) failed updates\. Last error: (.*) Fix it, then /m))
+      return "Stopped after #{stopped[1]} failed updates. Last error: #{neutral_problem(stopped[2])}"
+    end
+    neutral_problem(message).presence || "No reason saved."
+  end
+
+  def neutral_problem(message)
+    PROBLEMS.find { |pattern, _| message.match?(pattern) }&.last ||
+      message.gsub(/\b([Yy])ou(r?)\b/) { "#{$1 == "Y" ? "T" : "t"}he#{$2 == "r" ? "ir" : "y"}" }
+  end
+
   # The title names the link when the sidebar shows only its icon.
   def nav_link(label, path, icon:, active: current_page?(path), trailing: nil)
     link_to path, class: "nav-link", title: label, aria: { current: ("page" if active) } do

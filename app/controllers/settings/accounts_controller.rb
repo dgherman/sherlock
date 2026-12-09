@@ -6,7 +6,7 @@ class Settings::AccountsController < ApplicationController
   def destroy
     if params[:username].to_s.strip.downcase == Current.user.username
       Current.user.destroy!
-      cookies.delete(:session_id)
+      delete_session_cookie
       reset_session
       redirect_to root_path, notice: "Your account and all its data are deleted.", status: :see_other
     else

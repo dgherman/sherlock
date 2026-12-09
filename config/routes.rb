@@ -105,6 +105,10 @@ Rails.application.routes.draw do
       end
     end
     resources :invites, only: %i[index create update destroy], param: :code
+    resources :problems, only: :index
+    resources :connections, only: [] do
+      resource :stop, only: :create, module: :connections
+    end
     resources :sites, only: %i[index show update], param: :slug do
       scope module: :sites do
         resource :setup, only: %i[new create]

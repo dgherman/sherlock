@@ -66,7 +66,7 @@
                 tag.span(class: "absolute inline-flex size-full rounded-full bg-up opacity-75 motion-safe:animate-ping") + tag.span(class: "relative inline-flex size-2 rounded-full bg-up") }
             ].compact) %>
     <% end %>
-    <%= nav_link "Admin", admin_users_path, icon: "shield", active: request.path.start_with?("/admin") && !on_invites %>
+    <%= nav_link "Admin", admin_users_path, icon: "shield", active: request.path.start_with?("/admin") && !on_invites, trailing: problem_badge %>
   <% end %>
   <%= nav_link "Settings", settings_connections_path, icon: "gear", active: request.path.start_with?("/settings") %>
 </div>

@@ -6,6 +6,7 @@ class StatusesController < ApplicationController
     ends_at = Time.zone.iso8601(params[:ends_at]) if params[:ends_at].present?
     @history = StatusHistory.new(range:, ends_at:)
     @last_checked = StatusTarget.where(is_enabled: true).group(:site_id).maximum(:checked_at)
+    @is_status_public = Site.exists?(is_status_public: true)
   rescue ArgumentError
     head :bad_request
   end

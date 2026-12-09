@@ -41,6 +41,8 @@ class WhatstatusControllerTest < ActionDispatch::IntegrationTest
     sign_in_as users(:admin)
     patch admin_site_path(redacted), params: { site: { is_status_public: true } }
     assert redacted.reload.is_status_public?
+    get root_path
+    assert_select "a[href='http://#{Rails.configuration.x.app_host}/dashboard']", text: /Open Sherlock/
     delete session_path
 
     get root_path

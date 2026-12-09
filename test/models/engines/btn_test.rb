@@ -17,6 +17,7 @@ class Engines::BtnTest < ActiveSupport::TestCase
       assert_nil stats.seeding
 
       assert_equal({ id: 1, method: "userInfo", params: { key: "btnkey123" } }, requests.first[:body])
+      assert_equal "https://api.broadcasthe.net/", requests.first[:uri].to_s, "the API's host, not the website in base_url"
     end
   end
 

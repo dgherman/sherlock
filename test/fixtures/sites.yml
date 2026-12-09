@@ -42,7 +42,7 @@ broadcasthenet:
   short_name: BTN
   engine: btn
   tier: supported
-  base_url: https://api.broadcasthe.net
+  base_url: https://broadcasthe.net
   api_key_url: https://broadcasthe.net/user.php?action=edit
   key_instructions: Your API key is in your profile settings.
 

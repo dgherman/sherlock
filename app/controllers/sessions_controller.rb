@@ -4,7 +4,9 @@ class SessionsController < ApplicationController
   layout "public"
 
   def new
-    redirect_to first_run_path if User.none?
+    if User.none? then redirect_to first_run_path
+    elsif authenticated? then redirect_to dashboard_path
+    end
   end
 
   def create

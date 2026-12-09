@@ -24,7 +24,7 @@
     <section class="card p-4">
       <h3 class="eyebrow">Trackers</h3>
       <% if @connections.any? %>
-        <ul class="mt-2 space-y-1 text-sm"><% @connections.each do |connection| %><li class="flex items-center justify-between"><span><%= connection.site.display_name %></span><%= status_tag connection %></li><% end %></ul>
+        <ul class="mt-2 space-y-1 text-sm"><% @connections.each do |connection| %><li><span class="flex items-center justify-between"><span><%= connection.site.display_name %></span><%= status_tag connection %></span><% if connection.error_message && !connection.ok? %><span class="hint block"><%= problem_description connection %></span><% end %></li><% end %></ul>
       <% else %><p class="hint mt-2">None.</p><% end %>
     </section>
   </div>

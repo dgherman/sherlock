@@ -2,8 +2,10 @@
 # {"id", "method", "params"} that answers HTTP 200 with {"result": {...}} or {"result": null,
 # "error": {"code", "message"}}. userInfo sends every number as a string. The key allows 150 calls an
 # hour. BTN only answers from IP addresses the user approved on the site, so the first call from a new
-# server fails with -32004 until they do; that's a passing error, not a bad key.
+# server fails with -32004 until they do; that's a passing error, not a bad key. The API has its own
+# host; the site's base_url is the website, where the user script runs.
 class Engines::Btn
+  API_URL = "https://api.broadcasthe.net/"
   REFUSED = [ -32001, -32003 ].freeze # invalid key, account disabled
   RATE_LIMITED = -32002
   MESSAGE_LIMIT = 200
@@ -34,7 +36,7 @@ class Engines::Btn
 
   private
     def call(api_key, method)
-      response = Engines::Http.post(URI.join(@site.base_url, "/"), { id: 1, method:, params: { key: api_key } }, site: @site)
+      response = Engines::Http.post(URI(API_URL), { id: 1, method:, params: { key: api_key } }, site: @site)
       raise Engines::Error, "#{@site.name} returned HTTP #{response.code}." unless response.code.to_i == 200
 
       body = JSON.parse(response.body)

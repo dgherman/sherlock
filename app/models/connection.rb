@@ -42,6 +42,9 @@ class Connection < ApplicationRecord
     SQL
   }
 
+  # Polled every hour and failing every time, so each poll costs the tracker a request for nothing.
+  scope :still_failing, -> { pollable.failing }
+
   # The user's own order from Settings → Trackers. A new tracker goes to the end.
   scope :ordered, -> { joins(:site).order(:position, "sites.name") }
   before_create { self.position = user.connections.maximum(:position)&.next || 0 }
@@ -244,6 +247,22 @@ class Connection < ApplicationRecord
 
   def resume!
     update!(status: :ok, failure_count: 0, error_message: nil) if paused?
+  end
+
+  # Whether an admin can stop this connection's failing updates: only ones the member can start again,
+  # with a new key or Check again.
+  def stoppable?
+    failing? && (profile? || credential.present?)
+  end
+
+  # An admin stops updates that keep failing, so they stop costing the tracker requests. The connection
+  # then waits on the member like a refused key or a missing link, with the reason on their dashboard.
+  def stop!
+    raise Engines::Error, "#{site.name} isn't failing for #{user.username} anymore." unless stoppable?
+
+    restart = profile? ? "click Check again" : "enter your #{site.key_name} again"
+    update!(status: profile? ? :needs_check : :needs_key,
+      error_message: "Stopped after #{failure_count} failed updates. Last error: #{error_message.to_s.truncate(350).presence || "none saved."} Fix it, then #{restart} to start updating.")
   end
 
   def latest_snapshot

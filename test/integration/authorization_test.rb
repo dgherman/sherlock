@@ -75,12 +75,16 @@ class AuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "admin pages and jobs are hidden from non-admins" do
-    [ admin_users_path, admin_user_path(users(:alice)), admin_invites_path, admin_sites_path, admin_settings_path, admin_notification_usage_path, "/jobs" ].each do |path|
+    [ admin_users_path, admin_user_path(users(:alice)), admin_invites_path, admin_sites_path, admin_settings_path, admin_notification_usage_path, admin_problems_path, "/jobs" ].each do |path|
       get path
       assert_response :not_found, path
     end
     post admin_user_password_reset_path(users(:alice))
     assert_response :not_found
+    connections(:bob_redacted).update!(status: :failing)
+    post admin_connection_stop_path(connections(:bob_redacted))
+    assert_response :not_found
+    assert connections(:bob_redacted).reload.failing?
     site = sites(:redacted)
     target = site.status_targets.create!(kind: :website, url: "https://redacted.sh")
     patch admin_site_status_target_path(site, "website"), params: { status_target: { is_enabled: "true" } }

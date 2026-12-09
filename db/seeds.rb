@@ -27,7 +27,10 @@ SITES = [
   },
   {
     slug: "broadcasthenet", name: "BroadcasTheNet", short_name: "BTN", engine: "btn", tier: "supported",
-    base_url: "https://api.broadcasthe.net", tracker_hosts: [ "landof.tv" ], api_key_url: "https://broadcasthe.net/user.php?action=edit",
+    base_url: "https://broadcasthe.net", tracker_hosts: [ "landof.tv" ], api_key_url: "https://broadcasthe.net/user.php?action=edit",
+    # Members can also use the user script, which reads their own profile in their browser
+    # (app/views/user_scripts/parsers/_broadcasthenet.js.erb). The API has its own host (Engines::Btn).
+    is_user_script_supported: true,
     key_instructions: "Your API key is in your BTN profile settings. BTN only answers from addresses you approved, so after the first test, check your notices on BTN, approve Sherlock's address, and test again."
   },
   {
@@ -107,7 +110,7 @@ STATUS_URLS = {
   "redacted" => { tracker: "https://flacsfor.me/#{STATUS_NO_PASSKEY}/announce", irc: "ircs://irc.scratch-network.net:6697" },
   "orpheus" => { tracker: "https://home.opsfet.ch/#{STATUS_NO_PASSKEY}/announce", irc: "ircs://irc.orpheus.network:7000" },
   "hdbits" => { irc: "ircs://irc.p2p-network.net:6697" },
-  "broadcasthenet" => { website: "https://broadcasthe.net", irc: "ircs://irc.broadcasthe.net:6697" },
+  "broadcasthenet" => { irc: "ircs://irc.broadcasthe.net:6697" },
   "gazellegames" => { tracker: "https://tracker.gazellegames.net/#{STATUS_NO_PASSKEY}/announce", irc: "ircs://irc.gazellegames.net:7000" },
   "phoenixproject" => { irc: "ircs://irc.phoenixproject.app:6697" },
   "anthelion" => { irc: "ircs://irc.nebulance.io:6697" },
