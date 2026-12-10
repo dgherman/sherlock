@@ -30,7 +30,7 @@ class AdminSetup
           @admin.connections.exists? || Site.where.not(availability: :off).exists?, false, false),
         Step.new(:invites, "Invite people", "One invite per person, or one for many that you post in a tracker's forum.",
           @admin.created_invites.exists?, true, skipped.include?("invites")),
-        Step.new(:updates, "Check for updates", "Once a day, Sherlock asks Codeberg for the latest version.",
+        Step.new(:updates, "Check for updates", "Once a day, Sherlock asks GitHub for the latest version.",
           setting.is_update_check_enabled?, true, skipped.include?("updates"))
       ]
     end

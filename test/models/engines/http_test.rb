@@ -120,8 +120,8 @@ class Engines::HttpTest < ActiveSupport::TestCase
   test "services that aren't trackers never get the tracker contact, and are reported by name" do
     InstanceSetting.current.update!(tracker_contact: "admin@example.com")
     with_answers(Net::HTTPOK.new("1.1", "200", "OK")) do |sent|
-      assert_event_reported("tracker.request", payload: { site: "codeberg", status: "200" }) do
-        Engines::Http.get("https://codeberg.org/api/v1/repos/whatstatus/sherlock-v2/tags", site: nil, service: "codeberg")
+      assert_event_reported("tracker.request", payload: { site: "github", status: "200" }) do
+        Engines::Http.get("https://api.github.com/repos/whatstatus/sherlock/tags", site: nil, service: "github")
       end
       assert_match Rails.configuration.x.source_url, sent.first["User-Agent"]
       assert_no_match "admin@example.com", sent.first["User-Agent"]

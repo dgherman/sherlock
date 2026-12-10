@@ -15,7 +15,7 @@ production:
   delete_old_notification_deliveries:
     command: "NotificationDelivery.where(sent_at: ...1.day.ago).delete_all"
     schedule: every day at 4:45
-  # At a random time over the next six hours, so instances don't all ask Codeberg at once.
+  # At a random time over the next six hours, so instances don't all ask GitHub at once.
   # The job does nothing while the admin has update checks off.
   check_for_update:
     command: "CheckForUpdateJob.set(wait: rand(6 * 3600).seconds).perform_later"

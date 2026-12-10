@@ -13,13 +13,13 @@ class WhatstatusControllerTest < ActionDispatch::IntegrationTest
     assert_select "link[rel=icon][href='/favicon.png']"
     assert_includes response.body, "WhatStatus.info"
     assert_includes response.body, "/session/new"
-    assert_not_includes response.body, "sherlock-v2/releases/tag/"
+    assert_not_includes response.body, "/releases/tag/"
 
     host! "app.whatstatus.info"
     get root_path
     assert_not_includes response.body, "WhatStatus"
     follow_redirect! while response.redirect?
-    assert_includes response.body, "sherlock-v2/releases/tag/#{Rails.configuration.x.version}"
+    assert_includes response.body, "#{Rails.configuration.x.source_url}/releases/tag/#{Rails.configuration.x.version}"
 
     get "/about"
     assert_response :not_found

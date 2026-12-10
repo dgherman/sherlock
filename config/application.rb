@@ -50,7 +50,7 @@ module Sherlock
       `git rev-list --count #{config.x.version}..HEAD -- app/views/user_scripts/show.js.erb app/views/user_scripts/parsers 2>/dev/null`.strip
 
     # The public source repository, linked from the UI and the tracker User-Agent.
-    config.x.source_url = "https://codeberg.org/whatstatus/sherlock-v2"
+    config.x.source_url = "https://github.com/whatstatus/sherlock"
 
     # This instance's own host. Members' opt-in links point at it.
     config.x.app_host = ENV["APP_HOST"].presence || "localhost"

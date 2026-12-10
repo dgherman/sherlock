@@ -10,7 +10,7 @@ require "resolv"
 # paused, except status checks during a pause for tracker errors. The tracker's answer can pause it
 # (Site#tracker_answered).
 #
-# site: nil is for services that aren't trackers, like a user's qui or Codeberg for update checks,
+# site: nil is for services that aren't trackers, like a user's qui or GitHub for update checks,
 # named by service: in metrics. They don't get the tracker contact. local: true is for services an
 # admin runs themselves, like qui or an ntfy server: it allows plain http and private addresses, since
 # those usually live on the admin's own network.

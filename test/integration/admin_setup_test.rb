@@ -36,7 +36,7 @@ class AdminSetupTest < ActionDispatch::IntegrationTest
     assert_nil connection.profile_code
 
     get dashboard_path
-    assert_select "a[href='https://codeberg.org/codeberg/org/src/branch/main/PrivacyPolicy.md']", count: 0, message: "update checks come after the invites"
+    assert_select "a[href='https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement']", count: 0, message: "update checks come after the invites"
     assert_enqueued_with(job: CheckForUpdateJob) do
       patch admin_settings_path, params: { instance_setting: { is_update_check_enabled: "1" } }, headers: { "Referer" => dashboard_url }
     end
@@ -201,7 +201,7 @@ class AdminSetupTest < ActionDispatch::IntegrationTest
     post admin_setup_skips_path, params: { step: "invites" }
     get dashboard_path
     assert_select "button", text: /Turn on update checks/
-    assert_select "a[href='https://codeberg.org/codeberg/org/src/branch/main/PrivacyPolicy.md']"
+    assert_select "a[href='https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement']"
     assert_not InstanceSetting.current.is_update_check_enabled?
 
     patch admin_settings_path, params: { instance_setting: { is_update_check_enabled: "1" } }

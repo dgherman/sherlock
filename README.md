@@ -1,9 +1,10 @@
 # Sherlock
 
 Sherlock tracks your stats on private trackers over time: upload, download, ratio, bonus points and
-more. Every hour it asks each tracker's API for your stats and draws the history. It uses your own API
-key where the tracker allows that. Where it doesn't, the admin's key reads your profile on the tracker
-once you opt in, so Sherlock sees only what your paranoia settings show other members.
+more. Every hour it reads your stats and draws the history. It uses your own API key where the
+tracker allows that. Where it doesn't, the admin's key reads your profile on the tracker once you opt
+in, so Sherlock sees only what your paranoia settings show other members. Where a tracker has no API
+Sherlock can use, a user script in your browser reads your own pages and sends your stats.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -17,8 +18,16 @@ The screenshots use made-up demo data.
 
 - A dashboard with all your trackers, and a history page for each one.
 - Charts for upload, download, ratio and bonus points, plus a comparison across trackers.
-- Supports Redacted, Orpheus, BroadcasTheNet, GazelleGames and HDBits. To ask for another, see
-  [Requesting a tracker](#requesting-a-tracker).
+- Supports Redacted, Orpheus, BroadcasTheNet, GazelleGames and HDBits. In beta: PhoenixProject,
+  Anthelion, AnimeBytes, PassThePopcorn, and UNIT3D trackers such as Aither, Blutopia, Seedpool and
+  ULCX. To ask for another, see [Requesting a tracker](#requesting-a-tracker).
+- A status page with the website, tracker and IRC checks of each tracker, and alerts on your phone
+  through Pushover or ntfy when one goes down or comes back up. Charts shade the outages of your
+  own trackers. Some of the hosted version's checks are public at
+  [whatstatus.info](https://whatstatus.info).
+- A leaderboard for each tracker, ranked by net upload, among the members connected to that tracker.
+  You only show up on it if you opt in.
+- Share cards: an image of the buffer you gained, to post on a tracker.
 - It can read your torrents from [qui](https://getqui.com) and show
   how many of them are cross-seeded: seeding the same files on more than one tracker.
 - API keys are encrypted in the database and never shown again after you save them.
@@ -32,9 +41,7 @@ The screenshots use made-up demo data.
 ## Run it yourself with Docker
 
 Every release publishes an image to `ghcr.io/whatstatus/sherlock` for amd64 and arm64, so it also
-runs on a Raspberry Pi or an Apple Silicon Mac. The same image for amd64 only is at
-`codeberg.org/whatstatus/sherlock-v2`, with the same tags. You need Docker with Compose. Sherlock
-expects a reverse proxy in front that serves it over HTTPS (Caddy, Traefik, nginx). To run it over
+runs on a Raspberry Pi or an Apple Silicon Mac. You need Docker with Compose. Sherlock expects a reverse proxy in front that serves it over HTTPS (Caddy, Traefik, nginx). To run it over
 plain HTTP on a private network, set `FORCE_SSL=false`.
 
 **1. Create your secrets.** This writes `credentials/production.yml.enc` and
@@ -104,8 +111,8 @@ docker run -d --name sherlock --restart unless-stopped -p 3000:3000 --env-file .
 ```
 
 **4. Start it** with `docker compose up -d`, point your proxy at port 3000 and open
-`https://$APP_HOST/` (or `http://$APP_HOST:3000/` with `FORCE_SSL=false`). The first account you create becomes the admin. After that, people join with
-invites.
+`https://$APP_HOST/` (or `http://$APP_HOST:3000/` with `FORCE_SSL=false`). The first account you
+create becomes the admin. After that, people join with invites.
 
 The container updates the database and the tracker list every time it starts, and polls the
 trackers every hour.
@@ -149,7 +156,29 @@ username or an IRC channel), so staff can reach you. Sherlock
 sends each tracker at most one request per interval (2 seconds by default, set per site) from all
 processes together, and pauses a site on its own when it answers 429 or keeps failing.
 
-**Integrations** follow the same three choices, under Integrations on the same page. The only
+### User script
+
+Some trackers have no API Sherlock can read stats with, such as PassThePopcorn. There, members install
+Sherlock's user script with a user script manager (Tampermonkey, Violentmonkey or Greasemonkey). The
+setup on the tracker's page in Sherlock walks them through it. The script reads their own pages on
+the tracker in their browser, at most once an hour, and sends Sherlock what they see. Sherlock never
+contacts the tracker for them, and no tracker credential ever leaves the browser. These stats show as
+self-reported and stay off the leaderboard. On PassThePopcorn, members can also import the past stats
+the tracker shows, from before they joined Sherlock.
+
+Admins can switch BroadcasTheNet and HDBits to the user script too, in Admin → Sites, if their rules
+don't allow handing a key to another server. That deletes the members' keys; admins keep their own.
+
+### Status checks
+
+Every tracker can have a website, tracker and IRC check, each turned on by the admin on the tracker's
+page in Admin → Sites. All of them start off. A check counts against the tracker's request interval
+like any other request, and a 429 pauses it with the rest. Every member sees the checks that are on at
+`/status` and can follow them for alerts in Settings → Notifications.
+
+### Integrations
+
+Integrations follow the same three choices as trackers, under Integrations in Admin → Sites. The only
 one so far is qui, which starts out as Granted only.
 
 **qui.** In Settings → qui, add the address of your [qui](https://getqui.com) and an API key from
@@ -189,15 +218,20 @@ If you lock yourself out of the admin account, run
 
 ## Requesting a tracker
 
-Sherlock only supports trackers with an API that takes a per-user key (an API key or passkey). It
-never asks for passwords or cookies.
+Sherlock reads trackers through an API that takes a per-user key (an API key or passkey), or through
+the user script where a tracker has no such API. It never asks for passwords or cookies.
 
 To get a tracker supported, open an
-[issue on Codeberg](https://codeberg.org/whatstatus/sherlock-v2/issues) with its name and URL. We'll
+[issue on GitHub](https://github.com/whatstatus/sherlock/issues) with its name and URL. We'll
 look at it and see whether we can get an account there to build and test it.
 
 To work on Sherlock locally, run `bin/setup`. It starts Postgres in Docker, installs everything and
 starts the app.
+
+## Discussion
+
+Talk about Sherlock in its thread on the Redacted forums, or in `#sherlock` on
+`irc.scratch-network.net`.
 
 ## Credits
 
