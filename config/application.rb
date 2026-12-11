@@ -45,9 +45,12 @@ module Sherlock
 
     # The latest release tag, for the footer. Images get APP_VERSION at build time.
     config.x.version = ENV.fetch("APP_VERSION") { `git describe --tags --abbrev=0 2>/dev/null`.strip.presence || "unknown" }
-    # Commits since that release that changed the user script (ApplicationHelper#user_script_version).
-    config.x.user_script_revision = ENV["USER_SCRIPT_REVISION"].presence ||
-      `git rev-list --count #{config.x.version}..HEAD -- app/views/user_scripts/show.js.erb app/views/user_scripts/parsers 2>/dev/null`.strip
+    # When the user script last changed, in UTC, as its version: 2026.12.5.1242. Script managers update a
+    # copy when it rises, so it only rises when the script changed, not with every release. Images get
+    # USER_SCRIPT_VERSION at build time, since they have no git history.
+    config.x.user_script_version = ENV["USER_SCRIPT_VERSION"].presence ||
+      `TZ=UTC git log -1 --format=%cd --date=format-local:%Y.%-m.%-d.%H%M -- app/views/user_scripts/show.js.erb app/views/user_scripts/parsers 2>/dev/null`.strip.presence ||
+      "0"
 
     # The public source repository, linked from the UI and the tracker User-Agent.
     config.x.source_url = "https://github.com/whatstatus/sherlock"

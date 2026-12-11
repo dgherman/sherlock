@@ -84,9 +84,9 @@ COPY --chown=rails:rails --from=build /rails /rails
 # The latest release tag at build time, shown in the app's footer.
 ARG APP_VERSION=unknown
 ENV APP_VERSION=$APP_VERSION
-# Commits since that release that changed the user script, which its version ends with. Empty for release images.
-ARG USER_SCRIPT_REVISION=
-ENV USER_SCRIPT_REVISION=$USER_SCRIPT_REVISION
+# When the user script last changed, which is its version (config.x.user_script_version).
+ARG USER_SCRIPT_VERSION=
+ENV USER_SCRIPT_VERSION=$USER_SCRIPT_VERSION
 
 # Entrypoint prepares the database.
 ENTRYPOINT ["/rails/bin/docker-entrypoint"]

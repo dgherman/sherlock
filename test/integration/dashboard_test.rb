@@ -38,6 +38,20 @@ class DashboardTest < ActionDispatch::IntegrationTest
     assert_equal "#{503.gigabytes.to_fs(:delimited)} bytes", total.("Total uploaded")
   end
 
+  test "the range picker sets the period of the buffer change on the cards" do
+    orpheus = users(:bob).connections.create!(site: sites(:orpheus), credential: "k", external_user_id: "9", external_username: "bob")
+    { 40.days.ago => 0, 20.days.ago => 1, 25.hours.ago => 9, Time.current => 10 }.each do |at, gib|
+      orpheus.snapshots.create!(uploaded: gib.gigabytes, downloaded: 0, created_at: at)
+    end
+    change = ->(label) { css_select("a.card[href='#{connection_path(orpheus)}'] dt").find { _1.text == label }.next_element.at("[title]")["title"] }
+
+    { "day" => [ "24 hours", 1 ], "week" => [ "7 days", 9 ], "month" => [ "30 days", 10 ] }.each do |range, (label, gib)|
+      get dashboard_path(range:)
+      assert_equal "#{gib.gigabytes.to_fs(:delimited)} bytes", change.(label), range
+      assert_select ".eyebrow", text: "Buffer, last #{label}"
+    end
+  end
+
   test "charts carry the outages of the user's own trackers unless they turned them off" do
     freeze_time
     website = sites(:redacted).status_targets.create!(kind: :website)

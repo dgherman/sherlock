@@ -44,17 +44,18 @@ class UserScriptReportsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "the script's version only rises when the script changed since the release" do
+  test "the script's version is when the script last changed, not the release" do
     config = Rails.configuration.x
-    running = [ config.version, config.user_script_revision ]
+    running = [ config.version, config.user_script_version ]
     host! Rails.configuration.x.app_host
-    { [ "v1.0.10", "" ] => "1.0.10", [ "v1.0.10", "0" ] => "1.0.10", [ "v1.0.10", "3" ] => "1.0.10.3", [ "v1.0.11", "0" ] => "1.0.11" }.each do |(version, revision), expected|
-      config.version, config.user_script_revision = version, revision
+    config.user_script_version = "2026.12.5.1242"
+    [ "v1.0.13", "v1.0.14" ].each do |version|
+      config.version = version
       get user_script_path
-      assert_includes response.body, "// @version      #{expected}\n", [ version, revision ].inspect
+      assert_includes response.body, "// @version      2026.12.5.1242\n", version
     end
   ensure
-    config.version, config.user_script_revision = running
+    config.version, config.user_script_version = running
   end
 
   test "a wrong, unlinked or disabled user's token is refused" do

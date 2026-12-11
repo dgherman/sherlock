@@ -62,13 +62,10 @@ module ApplicationHelper
     tag.span(label, class: css)
   end
 
-  # The release's version, then how many commits since changed the script: 1.0.10.2. Managers update a copy
-  # when this rises, so it rises only when the script changed, and the setup page can tell an older copy
-  # (user_scripts/_setup). Release images have no count, which managers read as 0.
+  # When the script last changed (config.x.user_script_version). Managers update a copy when it rises, and
+  # the setup page tells an older copy by it (user_scripts/_setup).
   def user_script_version
-    release = Rails.configuration.x.version.delete_prefix("v")[/\A\d+(\.\d+)*\z/] || "0"
-    revision = Rails.configuration.x.user_script_revision.to_s[/\A[1-9]\d*\z/]
-    [ release, revision ].compact.join(".")
+    Rails.configuration.x.user_script_version.to_s[/\A\d+(\.\d+)*\z/] || "0"
   end
 
   # Admin → Sites: how Sherlock reads the admin's own account on a tracker, and how other members track it.
@@ -223,13 +220,14 @@ module ApplicationHelper
     { from: history.starts_at.iso8601, since: history.first_snapshot_at.iso8601, shape: } if history.started_late?
   end
 
-  # A small step line of a stat over the last 7 days, drawn inline so dashboard cards don't need the
-  # chart bundle. Time runs along x, so a tracker added mid-week only fills the right part.
-  def sparkline(connection, stat = :buffer, days: 7)
-    series = connection.history("week").series(stat)
+  # A small step line of a stat over the dashboard's range, drawn inline so dashboard cards don't need the
+  # chart bundle. Time runs along x, so a tracker added mid-range only fills the right part. "All time"
+  # starts at the first snapshot.
+  def sparkline(connection, range, stat = :buffer)
+    series = connection.history(range).series(stat)
     return if series.size < 2
 
-    from, to = days.days.ago.to_f, Time.current.to_f
+    from, to = (History::DURATIONS[range]&.ago || series.first.first).to_f, Time.current.to_f
     low, high = series.map(&:last).minmax
     span = (high - low).nonzero? || 1
     points = series.map { |time, value| [ (100 * (time.to_f - from) / (to - from)).clamp(0, 100).round(2), (30 - 28 * (value - low) / span).round(2) ] }

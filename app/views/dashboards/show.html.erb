@@ -1,9 +1,12 @@
 <%# While the admin sets up, the dashboard is only the setup: the charts come once it's done. %>
 <% setup = AdminSetup.new(Current.user) if Current.user.is_admin? %>
 <% setting_up = setup && !setup.complete? %>
-<% changes = @counted.filter_map { _1.change(since: 1.day.ago) } %>
-<%# The tab shows the buffer change over the last 24 hours, number first so it survives a narrow tab. %>
-<% content_for :title, changes.any? ? human_bytes(changes.sum(&:buffer), signed: true) : "Dashboard" %>
+<% day_changes = @counted.filter_map { _1.change(since: 1.day.ago) } %>
+<%# The tab shows the buffer change over the last 24 hours whatever the range, number first so it survives a narrow tab. %>
+<% content_for :title, day_changes.any? ? human_bytes(day_changes.sum(&:buffer), signed: true) : "Dashboard" %>
+<%# The cards show the change over the picked range. "All time" counts from each tracker's first snapshot. %>
+<% since = History::DURATIONS[@range]&.ago || Time.at(0) %>
+<% changes = @counted.filter_map { _1.change(since:) } %>
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
   <div>
     <h1 class="heading text-3xl">Dashboard</h1>
@@ -81,7 +84,7 @@
       <p class="eyebrow">Total buffer</p><p class="mt-2 text-2xl"><%= bytes latest.sum(&:buffer) %></p>
     </div>
     <div class="card p-4"><p class="eyebrow">Total uploaded</p><p class="mt-2 text-2xl"><%= bytes latest.sum(&:uploaded) %></p></div>
-    <div class="card p-4"><p class="eyebrow">Buffer, last 24 hours</p><p class="mt-2 text-2xl"><%= byte_change changes.sum(&:buffer) %></p></div>
+    <div class="card p-4"><p class="eyebrow">Buffer, <%= @range == "all" ? "all time" : "last #{ApplicationHelper::RANGE_LABELS[@range]}" %></p><p class="mt-2 text-2xl"><%= byte_change changes.sum(&:buffer) %></p></div>
   </section>
   <% if @excluded.any? %>
     <p class="hint mt-2">Totals leave out <%= left_out %>.</p>
@@ -90,7 +93,7 @@
   <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
     <% @connections.each do |connection| %>
       <% snapshot = connection.latest_snapshot %>
-      <% change = connection.change(since: 1.day.ago) %>
+      <% change = connection.change(since:) %>
       <%= link_to connection_path(connection), class: "card flex flex-col p-4 hover:border-line-strong" do %>
         <div class="flex items-center gap-2">
           <%= site_mark connection.site %>
@@ -100,15 +103,15 @@
         <dl class="mt-4 grid grid-cols-3 gap-2 text-sm">
           <div><dt class="eyebrow">Buffer</dt><dd class="mt-1"><%= bytes snapshot&.buffer %></dd></div>
           <div><dt class="eyebrow">Ratio</dt><dd class="mt-1"><%= ratio snapshot&.ratio %></dd></div>
-          <div><dt class="eyebrow">24h</dt><dd class="mt-1"><%= byte_change change&.buffer %></dd></div>
+          <div><dt class="eyebrow"><%= ApplicationHelper::RANGE_LABELS[@range] %></dt><dd class="mt-1"><%= byte_change change&.buffer %></dd></div>
         </dl>
         <% if (tracked_since = connection.snapshots.minimum(:created_at)) %>
           <%# mt-auto keeps the footer at the bottom when a card has no sparkline yet. %>
           <div class="mt-auto pt-4">
-            <% chart = sparkline(connection) %>
+            <% chart = sparkline(connection, @range) %>
             <%= chart %>
             <p class="hint mt-1 flex justify-between gap-2 text-xs">
-              <span><%= "Buffer, 7 days" if chart %></span>
+              <span><%= "Buffer, #{ApplicationHelper::RANGE_LABELS[@range].downcase_first}" if chart %></span>
               <span>Tracking since <%= tracked_since.in_time_zone.to_date.iso8601 %></span>
             </p>
           </div>
