@@ -1,0 +1,26 @@
+<%# locals: (token:, is_active:, path:, off:, on:) -%>
+<div class="space-y-4 p-5">
+  <% if token %>
+    <%# The page was rendered for the POST. Moving the address back means a reload doesn't make another token. %>
+    <div class="space-y-2" data-controller="clipboard replace-url" data-clipboard-text-value="<%= token %>"
+         data-replace-url-url-value="<%= settings_developer_path %>">
+      <p class="label">Your token</p>
+      <div class="flex items-center gap-2">
+        <code class="input truncate font-mono text-xs"><%= token %></code>
+        <button type="button" class="btn-secondary" data-action="clipboard#copy">Copy</button>
+      </div>
+      <p class="hint">Copy it now. Sherlock only keeps a hash of it, so it can't show it again.</p>
+    </div>
+  <% else %>
+    <p class="text-sm"><%= is_active ? on : off %></p>
+  <% end %>
+
+  <div class="flex flex-wrap gap-3">
+    <%= button_to is_active ? "Create a new token" : "Create a token", path,
+          class: "btn-primary", form: { data: { turbo: false } },
+          data: ({ turbo_confirm: "The old token stops working right away." } if is_active && !token) %>
+    <% if is_active %>
+      <%= button_to "Revoke", path, method: :delete, class: "btn-danger" %>
+    <% end %>
+  </div>
+</div>

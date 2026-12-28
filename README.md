@@ -12,7 +12,7 @@ Sherlock can use, a user script in your browser reads your own pages and sends y
 |---|---|
 | ![Tracker page](docs/screenshots/tracker.png) | ![Dashboard in the dark theme](docs/screenshots/dashboard-dark.png) |
 
-The screenshots use made-up demo data.
+These screenshots use made-up demo data.
 
 ## Features
 
@@ -33,10 +33,25 @@ The screenshots use made-up demo data.
 - API keys are encrypted in the database and never shown again after you save them.
 - Prometheus metrics: every user can scrape their own stats from `/users/metrics` with a token from
   Settings → Developer.
+- Optional [TRMNL](#trmnl) plugin that shows your trackers on an e-ink display.
 - Export and import your data, so it's easy to move between the hosted version and your own server,
   in either direction.
 - Invite only. Users can invite others, and admins see the invite tree at `/admin`.
 - Light and dark theme.
+
+## TRMNL
+
+Sherlock can show your trackers on a [TRMNL](https://trmnl.com) e-ink display. It is optional and off until
+you create a token in Settings → Developer. Then [install the
+plugin](https://trmnl.com/recipes/sherlock-585322) and enter the token. It also works with your own server, if
+TRMNL can reach it from the internet. The source is in [`integrations/trmnl`](integrations/trmnl).
+
+<details>
+<summary>Photo of Sherlock on a TRMNL X</summary>
+
+![Sherlock on a TRMNL X, with the tracker names blurred](docs/screenshots/trmnl.jpg)
+
+</details>
 
 ## Run it yourself with Docker
 

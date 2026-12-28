@@ -1,0 +1,74 @@
+<style>
+  /* Without this the table grows past the screen instead of ending in "And 3 more". */
+  .rest { min-height: 0 }
+  .screen--lg .rest--tall, .screen--portrait .rest--tall { flex: none }
+  .screen:not(.screen--lg):not(.screen--portrait) .chart--tall { display: none }
+  .tracker-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  /* Half a portrait screen fits an icon, a size and the start of the name. */
+  .screen--portrait .tracker-name--narrow { max-width: 5em }
+</style>
+
+{% template mark %}
+<img class="image image--adaptive" src="data:image/png;base64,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" alt="">
+{% endtemplate %}
+
+{% template bar %}
+<div class="title_bar">
+  {% render "mark" %}
+  <span class="title">Sherlock</span>
+  {% if updated_at %}<span class="instance">Updated {{ updated_at }}</span>{% endif %}
+</div>
+{% endtemplate %}
+
+{% template message %}
+<div class="layout layout--col layout--center gap">
+  {% if trackers %}
+    <span class="title">No trackers yet</span>
+    <span class="description text--center">Add one in Sherlock and it shows up here.</span>
+  {% else %}
+    <span class="title">Sherlock didn't answer</span>
+    <span class="description text--center">Check the address and the token in this plugin's settings.</span>
+  {% endif %}
+</div>
+{% endtemplate %}
+
+{% template stat %}
+<div class="flex flex--col flex--left gap--xsmall">
+  <span class="value {{ size }} value--tnums">{{ value | default: "—" | replace: " ", "&nbsp;" }}</span>
+  <span class="label">{{ label }}</span>
+</div>
+{% endtemplate %}
+
+{% template trackers %}
+{% comment %}The tile behind the icons is white in dark mode too, since many are dark on transparent.{% endcomment %}
+{% if narrow %}{% assign text = "label" %}{% else %}{% assign text = "label label--large" %}{% endif %}
+<table class="table table--small lg:table--base" data-table-limit="true" data-table-max-height="auto">
+  <thead>
+    <tr>
+      <th><span class="title title--small">Tracker</span></th>
+      <th class="text--right {% if narrow %}portrait:hidden{% endif %}"><span class="title title--small">Buffer</span></th>
+      <th class="text--right"><span class="title title--small">24&nbsp;hours</span></th>
+      {% unless narrow %}<th class="text--right"><span class="title title--small">Ratio</span></th>{% endunless %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for tracker in trackers %}
+      <tr>
+        <td>
+          <div class="flex flex--row flex--left flex--center-y gap--small">
+            {% if tracker.icon %}<img class="image image-dither image--contain w--6 h--6 lg:w--8 lg:h--8 rounded--xsmall no-shrink" style="background: #fff" src="{{ tracker.icon }}" alt="">
+            {% else %}<span class="label label--small label--outline no-shrink">{{ tracker.monogram }}</span>{% endif %}
+            <span class="{{ text }} tracker-name{% if narrow %} tracker-name--narrow{% endif %}">{{ tracker.name }}</span>
+          </div>
+        </td>
+        <td class="text--right {% if narrow %}portrait:hidden{% endif %}"><span class="{{ text }}">{{ tracker.buffer | default: "—" | replace: " ", "&nbsp;" }}</span></td>
+        <td class="text--right">
+          {% if tracker.problem %}<span class="label label--inverted">{{ tracker.problem | replace: " ", "&nbsp;" }}</span>
+          {% else %}<span class="{{ text }}">{{ tracker.buffer_change | default: "—" | replace: " ", "&nbsp;" }}</span>{% endif %}
+        </td>
+        {% unless narrow %}<td class="text--right"><span class="{{ text }}">{{ tracker.ratio | default: "—" }}</span></td>{% endunless %}
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endtemplate %}

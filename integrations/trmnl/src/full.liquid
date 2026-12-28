@@ -1,0 +1,41 @@
+{% if trackers.size > 0 %}
+<div class="layout layout--col gap--medium">
+  <div class="grid grid--cols-3 w--full">
+    {% render "stat", value: total_buffer, label: "Total buffer", size: "portrait:value--small lg:value--large lg:portrait:value--base" %}
+    {% render "stat", value: buffer_change, label: "Buffer, 24 hours", size: "portrait:value--small lg:value--large lg:portrait:value--base" %}
+    {% render "stat", value: total_uploaded, label: "Total uploaded", size: "portrait:value--small lg:value--large lg:portrait:value--base" %}
+  </div>
+  {% comment %}Up to nine trackers leave room for the chart, or five on a small landscape screen. More get the whole screen.{% endcomment %}
+  {% if upload_per_day and trackers.size <= 9 %}
+  {% if trackers.size > 5 %}{% assign tall = true %}{% endif %}
+  {% assign chart = "upload-" | append_random %}
+  <div class="w--full {% if tall %}stretch-y rest rest--tall{% else %}no-shrink{% endif %}">{% render "trackers", trackers: trackers %}</div>
+  <div class="w--full stretch-y flex flex--col flex--left gap--xsmall{% if tall %} chart--tall{% endif %}">
+    <span class="label">Uploaded per day, {{ upload_per_day.unit }}</span>
+    <div id="{{ chart }}" class="w--full stretch-y"></div>
+  </div>
+  <script src="https://trmnl.com/js/highcharts/12.3.0/highcharts.js"></script>
+  <script src="https://trmnl.com/js/highcharts/12.3.0/pattern-fill.js"></script>
+  <script>
+    (function draw(tries) {
+      var el = "{{ chart }}"
+      if (!window.TRMNLCharts || !window.Highcharts) return tries < 200 && setTimeout(draw, 50, tries + 1)
+      var days = {{ upload_per_day.days | json }}
+      TRMNLCharts.watch(el, function () {
+        var px = function (value) { return TRMNLPaint.px(value, { el: el }) }
+        return Highcharts.chart(el, TRMNLCharts.merge(TRMNLCharts.options({ el: el }), {
+          chart: { type: "column", animation: false, height: null, spacing: [px(12), 0, px(4), px(4)] },
+          plotOptions: { column: { animation: false, pointPadding: 0.1, groupPadding: 0, borderWidth: 0 } },
+          xAxis: { type: "datetime", tickPixelInterval: px(110), dateTimeLabelFormats: { day: "%e %b", week: "%e %b", month: "%e %b" } },
+          yAxis: { tickAmount: 3, title: { text: null } },
+          series: [{ data: days.map(function (day) { return [Date.parse(day[0]), day[1]] }), color: TRMNLCharts.series(0, 1, { el: el }) }]
+        }))
+      })
+    })(0)
+  </script>
+  {% else %}
+  <div class="w--full stretch-y rest">{% render "trackers", trackers: trackers %}</div>
+  {% endif %}
+</div>
+{% else %}{% render "message", trackers: trackers %}{% endif %}
+{% render "bar", updated_at: updated_at %}

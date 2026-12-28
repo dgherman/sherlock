@@ -1,0 +1,40 @@
+---
+id: 585322
+name: Sherlock
+description: Your private tracker stats
+strategy: polling
+polling_verb: get
+polling_url: "{{ sherlock_url }}/users/trmnl"
+polling_headers: "authorization=Bearer {{ api_token }}"
+refresh_interval: 60
+framework_version: latest
+no_screen_padding: 'no'
+dark_mode: 'no'
+static_data: ''
+custom_fields:
+  - keyname: about
+    field_type: author_bio
+    name: About Sherlock
+    description: >-
+      Sherlock tracks your stats on private trackers over time. This plugin shows them on your TRMNL: your total buffer and upload, how much buffer you gained in the last 24 hours, and the buffer and ratio on each tracker. If there is room, the full screen also charts your upload per day.
+      <br><br>
+      <b>Setup</b><br>
+      1. In Sherlock, open Settings → Developer → TRMNL and create a token. Copy it right away, since it is only shown once.<br>
+      2. Install this plugin and paste the token into its settings.<br>
+      3. If you host Sherlock yourself, change the Sherlock address to your own. TRMNL has to reach it from the internet.
+      <br><br>
+      You need a Sherlock account. The hosted version is invite only, but anyone can run their own.
+      <br><br>
+      TRMNL reads your tracker names and stats with the token, never your tracker keys or usernames. Revoke the token in Sherlock at any time to stop it. The preview shows made-up stats.
+    github_url: https://github.com/whatstatus/sherlock
+    learn_more_url: https://app.whatstatus.info
+  - keyname: sherlock_url
+    field_type: url
+    name: Sherlock address
+    default: https://app.whatstatus.info
+    placeholder: https://app.whatstatus.info
+    help_text: Change this only if you host Sherlock yourself. TRMNL has to reach it from the internet.
+  - keyname: api_token
+    field_type: password
+    name: Token
+    description: Create one in Sherlock under Settings → Developer → TRMNL.

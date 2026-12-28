@@ -83,6 +83,7 @@ Rails.application.routes.draw do
     resource :user_script_token, only: :destroy
     resource :developer, only: :show, controller: "developer" do
       resource :metrics_token, only: %i[create destroy]
+      resource :trmnl_token, only: %i[create destroy]
     end
     resources :invites, only: %i[index create destroy], param: :code
     resource :account, only: %i[show destroy]
@@ -138,9 +139,11 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
   get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
 
-  # Each user's own stats for their Prometheus. The bearer token says whose, so the path has no id.
+  # Each user's own stats for their Prometheus and their TRMNL display. The bearer token says whose, so the
+  # paths have no id.
   namespace :users do
     resource :metrics, only: :show
+    resource :trmnl, only: :show
   end
 
   # User scripts that read trackers Sherlock can't ask itself, in the member's browser, and where they

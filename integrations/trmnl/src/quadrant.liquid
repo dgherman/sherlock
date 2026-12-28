@@ -1,0 +1,10 @@
+{% if trackers.size > 0 %}
+<div class="layout layout--col layout--center-y gap--medium">
+  {% render "stat", value: total_buffer, label: "Total buffer", size: "value--large portrait:value--base lg:portrait:value--large" %}
+  <div class="flex flex--row flex--center-y gap--medium">
+    <span class="value value--small value--tnums">{{ buffer_change | default: "—" }}</span>
+    <span class="label">24 hours</span>
+  </div>
+</div>
+{% else %}{% render "message", trackers: trackers %}{% endif %}
+{% render "bar", updated_at: updated_at %}
