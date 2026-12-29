@@ -1,5 +1,5 @@
   // Shows the buffer in Redacted's header, on every page, and what's left of it after a download on each
-  // torrent's row. It only reads the open page: nothing is sent, and nothing more is asked of Redacted.
+  // torrent's row, and after a bounty where the member makes a request or votes on one. It only reads the open page: nothing is sent, and nothing more is asked of Redacted.
   // The buffer is the one Sherlock shows (app/models/required_ratio.rb): how much more the member can
   // download before their ratio falls below the requirement at that point.
   //
@@ -9,7 +9,9 @@
     let stats
     const add = () => {
       stats ||= addHeaderBuffer()
-      if (stats) addRowBuffers(stats)
+      if (!stats) return
+      addRowBuffers(stats)
+      addBountyBuffer(stats)
     }
     const observer = new MutationObserver(add)
     observer.observe(document, { childList: true, subtree: true })
@@ -31,7 +33,8 @@
     const downloaded = bytes(stat("leeching"))
     if (uploaded == null || downloaded == null) return
 
-    const buffer = requiredRatioBuffer(uploaded, downloaded, decimal(stat("required")))
+    const required = decimal(stat("required"))
+    const buffer = requiredRatioBuffer(uploaded, downloaded, required)
     const item = document.createElement("li")
     item.id = "sherlock_buffer"
     item.title = `From Sherlock: what you can still download before you fall below your required ratio, if you keep seeding as much as now. Redacted's own buffer, until a <%= RequiredRatio::TRACKER_BUFFER_RATIO.to_f %> ratio, is ${size(Math.floor(uploaded / <%= RequiredRatio::TRACKER_BUFFER_RATIO.to_f %>) - downloaded)}.`
@@ -44,7 +47,7 @@
     link.append("Buffer: ", value)
     item.append(link)
     document.getElementById("stats_leeching").after(item)
-    return { uploaded, downloaded, buffer }
+    return { uploaded, downloaded, required, buffer }
   }
 
   // Rows the member already seeds are left alone.
@@ -61,6 +64,24 @@
       if (!free) note.title = `Your ratio would be ${(uploaded / (downloaded + download)).toFixed(2)}.`
       cell.append(note)
     }
+  }
+
+  // Redacted's own preview there shows the upload and ratio left after the bounty, and rewrites them each
+  // time it calculates (Calculate in its requests.js). A bounty is paid from the upload. One Redacted
+  // doesn't accept, too small or more than the member has, shows as 0 and leaves the buffer as it is.
+  function addBountyBuffer({ uploaded, downloaded, required }) {
+    const ratio = document.getElementById("new_ratio")
+    if (!complete(ratio?.closest("tr")) || document.getElementById("sherlock_bounty_buffer")) return
+
+    const value = styled("span", {})
+    value.id = "sherlock_bounty_buffer"
+    const update = () => {
+      const bounty = bytes(document.getElementById("new_bounty").textContent) ? Number(document.getElementById("amount").value) : 0
+      value.textContent = size(requiredRatioBuffer(uploaded - bounty, downloaded, required))
+    }
+    update()
+    ratio.after(document.createElement("br"), "Buffer: ", value)
+    new MutationObserver(update).observe(document.getElementById("new_uploaded"), { childList: true })
   }
 
   // Freeleech, with a token too ("Personal Freeleech!"), and neutral leech don't count as downloaded. By

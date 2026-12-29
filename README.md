@@ -208,7 +208,7 @@ Admins can switch BroadcasTheNet, HDBits and MyAnonamouse to the user script too
 don't allow handing a key to another server. That deletes the members' keys; admins keep their own.
 
 **Show stats on the tracker.** On Redacted, the script can show your buffer at the top of
-every page, and what's left of it after a download on torrent pages. It's off until you turn it on in Settings → User script, for each browser.
+every page, and what's left of it after a download on torrent pages, or after a bounty on requests. It's off until you turn it on in Settings → User script, for each browser.
 The script sends nothing from Redacted, and your stats still come through your API key.
 
 ### Status checks
