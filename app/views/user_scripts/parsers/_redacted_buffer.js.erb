@@ -53,10 +53,10 @@
   // Rows the member already seeds are left alone.
   function addRowBuffers({ uploaded, downloaded, buffer }) {
     for (const row of document.querySelectorAll("#torrent_details .torrent_row:not(.seeding_torrent)")) {
-      const cell = row.querySelector("td.number_column")
-      if (!complete(row) || cell?.querySelector(".sherlock_buffer_after")) continue
-      const download = bytes(cell?.textContent)
-      if (download == null) continue
+      // By its unit, since Gazelle can show a file count in a column before it.
+      const cell = [...row.querySelectorAll("td.number_column")].find((column) => bytes(column.textContent) != null)
+      if (!complete(row) || !cell || cell.querySelector(".sherlock_buffer_after")) continue
+      const download = bytes(cell.textContent)
 
       const free = notCounted(row)
       const note = styled("div", { fontSize: "0.85em", opacity: "0.75" }, free ? "Buffer stays the same" : `Buffer after: ${size(buffer - download)}`)
@@ -80,7 +80,8 @@
       value.textContent = size(requiredRatioBuffer(uploaded - bounty, downloaded, required))
     }
     update()
-    ratio.after(document.createElement("br"), "Buffer: ", value)
+    // Named, since other scripts add a "Buffer:" line here too, some counted to another ratio.
+    ratio.after(document.createElement("br"), "Buffer (Sherlock): ", value)
     new MutationObserver(update).observe(document.getElementById("new_uploaded"), { childList: true })
   }
 
@@ -112,11 +113,11 @@
     return limit - downloaded
   }
 
-  // In Redacted's style: "187.23 GB", counted in 1024s.
+  // In Redacted's style: "187.23 GB" and "1.637 TB", counted in 1024s.
   function size(value) {
     const units = ["B", "KB", "MB", "GB", "TB", "PB"]
     let amount = Math.abs(value)
     let unit = 0
     while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++ }
-    return `${value < 0 ? "−" : ""}${amount.toFixed(unit ? 2 : 0)} ${units[unit]}`
+    return `${value < 0 ? "−" : ""}${amount.toFixed(unit > 3 ? 3 : unit ? 2 : 0)} ${units[unit]}`
   }

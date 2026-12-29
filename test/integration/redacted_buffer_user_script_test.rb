@@ -45,6 +45,11 @@ class RedactedBufferUserScriptTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "sizes read like Redacted's, with a third decimal from 1 TB" do
+    sizes = [ 0, 512, 187.23 * GIB, 1023.5 * GIB, 1.637 * 1024 * GIB, -15.779 * 1024 * GIB ]
+    assert_equal [ "0 B", "512 B", "187.23 GB", "1023.50 GB", "1.637 TB", "−15.779 TB" ], run_script("#{sizes.to_json}.map(size)")
+  end
+
   test "freeleech and neutral leech don't use up the buffer, and other labels do" do
     labels = [ [ "tl_free", "Freeleech!" ], [ "tl_free tl_personal", "Personal Freeleech!" ], [ "tl_free tl_neutral", "Neutral Leech!" ],
       [ "tl_renamed", "Freeleech!" ], [ "tl_approved tl_lossy_web", "Lossy WEB Approved" ] ]

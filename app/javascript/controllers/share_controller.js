@@ -35,7 +35,9 @@ export default class extends Controller {
     const canvas = document.createElement("canvas")
     canvas.width = card.width.baseVal.value
     canvas.height = card.height.baseVal.value
-    canvas.getContext("2d").drawImage(image, 0, 0)
+    // Drawn on the CPU: a member's Firefox on Linux lost everything before the SVG's first mask or filter,
+    // which looks like its GPU canvas.
+    canvas.getContext("2d", { willReadFrequently: true }).drawImage(image, 0, 0)
     return new Promise((resolve) => canvas.toBlob(resolve, "image/png"))
   }
 }
