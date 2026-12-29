@@ -194,8 +194,10 @@ processes together, and pauses a site on its own when it answers 429 or keeps fa
 
 ### User script
 
-Some trackers have no API Sherlock can read stats with, such as PassThePopcorn. There, members install
-Sherlock's user script with a user script manager (Tampermonkey, Violentmonkey or Greasemonkey). The
+Sherlock has one user script, which does two separate things. Members can use either or both.
+
+**Send stats to Sherlock.** Some trackers have no API Sherlock can read stats with,
+such as PassThePopcorn. There, members install Sherlock's user script with a user script manager (Tampermonkey, Violentmonkey or Greasemonkey). The
 setup on the tracker's page in Sherlock walks them through it. The script reads their own pages on
 the tracker in their browser, at most once an hour, and sends Sherlock what they see. Sherlock never
 contacts the tracker for them, and no tracker credential ever leaves the browser. These stats show as
@@ -204,6 +206,10 @@ the tracker shows, from before they joined Sherlock.
 
 Admins can switch BroadcasTheNet, HDBits and MyAnonamouse to the user script too, on the tracker's page, if their rules
 don't allow handing a key to another server. That deletes the members' keys; admins keep their own.
+
+**Show stats on the tracker.** On Redacted, the script can show your buffer at the top of
+every page, and what's left of it after a download on torrent pages. It's off until you turn it on in Settings → User script, for each browser.
+The script sends nothing from Redacted, and your stats still come through your API key.
 
 ### Status checks
 

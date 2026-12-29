@@ -17,6 +17,7 @@ class UserScriptsController < ApplicationController
     # release still serves.
     @sites = Site.where(is_user_script_supported: true).order(:slug)
       .select { lookup_context.exists?("user_scripts/parsers/#{_1.slug}", [], true) }
+    @buffer_sites = Site.user_script_buffer.order(:slug)
     render formats: :js, content_type: params[:source] ? "text/plain" : "text/javascript"
   end
 end

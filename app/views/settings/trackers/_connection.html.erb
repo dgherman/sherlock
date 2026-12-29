@@ -85,6 +85,12 @@
       <%= link_to connection.credential ? "Replace key" : "Add key", edit_settings_connection_key_path(connection), class: "btn-secondary" %>
     </div>
   <% end %>
+  <% if Site.user_script_buffer.include?(connection.site) %>
+    <div class="flex items-center justify-between gap-4 p-4">
+      <div><p class="font-medium">Buffer on <%= connection.site.name %></p><p class="hint">Sherlock's user script can show your buffer on <%= connection.site.name %>'s own pages. It's optional, and your updates here don't need it.</p></div>
+      <%= link_to "Set up", settings_user_script_path(anchor: "show"), class: "btn-secondary shrink-0" %>
+    </div>
+  <% end %>
   <div class="flex flex-wrap items-center justify-between gap-4 p-4">
     <div class="min-w-56">
       <p class="font-medium">Color</p>

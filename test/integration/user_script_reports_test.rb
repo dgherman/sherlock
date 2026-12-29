@@ -23,11 +23,11 @@ class UserScriptReportsTest < ActionDispatch::IntegrationTest
   end
 
   test "the script leaves out a tracker this release has no parser for" do
-    sites(:redacted).update!(is_user_script_supported: true)
+    sites(:gazellegames).update!(is_user_script_supported: true)
     host! Rails.configuration.x.app_host
     get user_script_path
     assert_response :success
-    assert_not_includes response.body, sites(:redacted).base_url
+    assert_not_includes response.body, sites(:gazellegames).base_url
     assert_includes response.body, sites(:passthepopcorn).base_url
   end
 
