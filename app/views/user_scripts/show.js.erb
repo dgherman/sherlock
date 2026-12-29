@@ -3,9 +3,9 @@
 // @namespace    <%= request.base_url %>
 // @version      <%= user_script_version %>
 // @author       whatstatus
-// @description  Sends your stats from <%= @sites.map(&:name).to_sentence %> to your account on <%= request.host %> at most once an hour, read on those sites while you browse.
+// @description  Sends your stats from <%= @sites.map(&:name).to_sentence %> to your account on <%= request.host %> at most once an hour, read on those sites while you browse. Separately, shows your buffer on <%= @buffer_sites.map(&:name).to_sentence %>, if you turn that on.
 // @icon         <%= request.base_url %>/favicon.png
-<% @sites.each do |site| %>
+<% (@sites | @buffer_sites).each do |site| %>
 // @match        <%= site.base_url %>/*
 <% end %>
 // @match        <%= request.scheme %>://<%= request.host %>/*
@@ -14,21 +14,26 @@
 // @grant        GM.registerMenuCommand
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest
-// @run-at       document-idle
+// @run-at       document-start
 // @updateURL    <%= user_script_url %>
 // @downloadURL  <%= user_script_url %>
 // @homepageURL  <%= Rails.configuration.x.source_url %>
 // @supportURL   <%= Rails.configuration.x.source_url %>/issues
 // ==/UserScript==
 
-// On Sherlock, the page that sets a tracker up holds a token, which this script keeps to send with. On a
-// tracker, it reads the member's own profile, at most once an hour, and sends the numbers. Sherlock saves
-// them as self-reported. Nothing else leaves this browser: no cookie, no passkey. Each tracker has its own
+// It does two separate things.
+//
+// 1. Send stats to Sherlock. On Sherlock, the page that sets a tracker up holds a token, which
+// this script keeps to send with. On a tracker, it reads the member's own profile, at most once an hour,
+// and sends the numbers. Sherlock saves them as self-reported. Nothing else leaves this browser: no cookie, no passkey. Each tracker has its own
 // parser below (app/views/user_scripts/parsers); the rest is shared. A short message on the tracker says when
 // a report was saved: always the first time, then after each one unless the member turned that off, and
 // what went wrong when it couldn't send, at most once a day. Where the tracker shows the member their
 // history too, the message asks once whether to import it, and the script manager's menu imports it any
 // time. The script only ever adds history: removing it is on Sherlock. Signing out of Sherlock unlinks it.
+//
+// 2. Show stats on the tracker. On <%= @buffer_sites.map(&:name).to_sentence %> it sends nothing, and does nothing until
+// the member turns on the buffer in Settings → User script. Then it adds their buffer to the pages they open there.
 (function () {
   "use strict"
 
@@ -65,10 +70,18 @@
       importFromMenu(site, PARSERS[site]).then(notify, (error) => notify(error.message)))
   }
   if (location.origin === SHERLOCK) {
-    link()
+    whenParsed(link)
     document.addEventListener("turbo:load", link)
   } else if (site) {
-    report(site, PARSERS[site]).catch((error) => problem(site, PARSERS[site], error))
+    whenParsed(() => report(site, PARSERS[site]).catch((error) => problem(site, PARSERS[site], error)))
+  } else if (<%= raw @buffer_sites.map(&:base_url).to_json %>.includes(location.origin)) {
+    GM.getValue("buffer", false).then((on) => { if (on) showBuffer() })
+  }
+
+  // The script starts before the page is there, so the buffer is drawn with it. The rest needs all of it.
+  function whenParsed(run) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => run(), { once: true })
+    else run()
   }
 
   // Every signed-in Sherlock page holds the token; signed-out pages mark that this browser should forget it.
@@ -81,7 +94,7 @@
     await GM.setValue("sites", setup.dataset.sites.split(",").filter(Boolean))
     // Managers without GM.info count as up to date.
     const outdated = !!GM.info?.script?.version && GM.info.script.version !== setup.dataset.version
-    const show = (name, visible) => setup.querySelectorAll(`[data-user-script-${name}]`).forEach((el) => { el.hidden = !visible })
+    const show = (name, visible) => document.querySelectorAll(`[data-user-script-${name}]`).forEach((el) => { el.hidden = !visible })
     show("missing", false)
     show("linked", true)
     show("current", !outdated)
@@ -90,14 +103,18 @@
     const manager = GM.info?.scriptHandler
     if (manager) setup.querySelectorAll("[data-user-script-manager]").forEach((el) => { el.textContent = manager })
 
-    // The update messages switch in Settings → User script.
-    const toggle = document.querySelector("[data-user-script-messages]")
-    if (toggle && toggle.disabled) {
-      toggle.setAttribute("aria-checked", String(await GM.getValue("messages", true)))
+    // The switches in Settings → User script, each with what it is until the member changes it.
+    for (const [key, initial] of [["messages", true], ["buffer", false]]) {
+      const toggle = document.querySelector(`[data-user-script-${key}]`)
+      const saved = await GM.getValue(key, initial)
+      // Checked after the wait: turbo:load can run this again meanwhile.
+      if (!toggle?.disabled) continue
+
+      toggle.setAttribute("aria-checked", String(saved))
       toggle.disabled = false
       toggle.addEventListener("click", async () => {
         const on = toggle.getAttribute("aria-checked") !== "true"
-        await GM.setValue("messages", on)
+        await GM.setValue(key, on)
         toggle.setAttribute("aria-checked", String(on))
       })
     }
@@ -250,6 +267,8 @@
     element.textContent = text
     return element
   }
+
+<%= render "user_scripts/parsers/redacted_buffer" %>
 
   // A page from the tracker, or the open one when it's that page already. Greasemonkey on Firefox runs
   // the script as an extension, where fetch doesn't resolve paths against the page, so every tracker

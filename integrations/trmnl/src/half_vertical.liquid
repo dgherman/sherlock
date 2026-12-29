@@ -1,0 +1,10 @@
+{% if trackers.size > 0 %}
+<div class="layout layout--col gap--medium">
+  <div class="grid grid--cols-2 portrait:grid--cols-1 w--full">
+    {% render "stat", value: total_buffer, label: "Total buffer", size: "value--small lg:value--base" %}
+    {% render "stat", value: buffer_change, label: "Buffer, 24 hours", size: "value--small lg:value--base" %}
+  </div>
+  <div class="w--full stretch-y rest">{% render "trackers", trackers: trackers, narrow: true %}</div>
+</div>
+{% else %}{% render "message", trackers: trackers %}{% endif %}
+{% render "bar", updated_at: updated_at %}

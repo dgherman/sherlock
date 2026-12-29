@@ -70,7 +70,7 @@ class User < ApplicationRecord
 
   # Only a digest is stored, so a token is shown once, when it's made. Replacing it stops the old one.
   def regenerate_metrics_token!
-    "sherlock_#{SecureRandom.base58(32)}".tap { update!(metrics_token_digest: self.class.metrics_token_digest(_1)) }
+    "sherlock_#{SecureRandom.base58(32)}".tap { update!(metrics_token_digest: self.class.token_digest(_1)) }
   end
 
   def revoke_metrics_token!
@@ -78,10 +78,23 @@ class User < ApplicationRecord
   end
 
   def self.find_by_metrics_token(token)
-    enabled.find_by(metrics_token_digest: metrics_token_digest(token)) if token.present?
+    enabled.find_by(metrics_token_digest: token_digest(token)) if token.present?
   end
 
-  def self.metrics_token_digest(token)
+  # Its own token, so replacing it doesn't stop the user's Prometheus, or the other way round.
+  def regenerate_trmnl_token!
+    "sherlock_trmnl_#{SecureRandom.base58(32)}".tap { update!(trmnl_token_digest: self.class.token_digest(_1)) }
+  end
+
+  def revoke_trmnl_token!
+    update!(trmnl_token_digest: nil)
+  end
+
+  def self.find_by_trmnl_token(token)
+    enabled.find_by(trmnl_token_digest: token_digest(token)) if token.present?
+  end
+
+  def self.token_digest(token)
     Digest::SHA256.hexdigest(token)
   end
 

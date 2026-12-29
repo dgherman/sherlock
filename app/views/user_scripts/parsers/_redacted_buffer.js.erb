@@ -1,0 +1,123 @@
+  // Shows the buffer in Redacted's header, on every page, and what's left of it after a download on each
+  // torrent's row, and after a bounty where the member makes a request or votes on one. It only reads the open page: nothing is sent, and nothing more is asked of Redacted.
+  // The buffer is the one Sherlock shows (app/models/required_ratio.rb): how much more the member can
+  // download before their ratio falls below the requirement at that point.
+  //
+  // Each part is added as soon as the browser has read it, before it's painted, so nothing on the page
+  // moves afterwards.
+  function showBuffer() {
+    let stats
+    const add = () => {
+      stats ||= addHeaderBuffer()
+      if (!stats) return
+      addRowBuffers(stats)
+      addBountyBuffer(stats)
+    }
+    const observer = new MutationObserver(add)
+    observer.observe(document, { childList: true, subtree: true })
+    add()
+    whenParsed(() => { observer.disconnect(); add() })
+  }
+
+  // While the page is still loading, an element is only complete once something follows it.
+  function complete(element) {
+    return !!element && (!!element.nextElementSibling || document.readyState !== "loading")
+  }
+
+  // Answers the member's stats once the header is there, or nothing before that and when signed out.
+  function addHeaderBuffer() {
+    if (!complete(document.getElementById("userinfo_stats"))) return
+
+    const stat = (name) => document.querySelector(`#stats_${name} .stat`)?.textContent.trim()
+    const uploaded = bytes(stat("seeding"))
+    const downloaded = bytes(stat("leeching"))
+    if (uploaded == null || downloaded == null) return
+
+    const required = decimal(stat("required"))
+    const buffer = requiredRatioBuffer(uploaded, downloaded, required)
+    const item = document.createElement("li")
+    item.id = "sherlock_buffer"
+    item.title = `From Sherlock: what you can still download before you fall below your required ratio, if you keep seeding as much as now. Redacted's own buffer, until a <%= RequiredRatio::TRACKER_BUFFER_RATIO.to_f %> ratio, is ${size(Math.floor(uploaded / <%= RequiredRatio::TRACKER_BUFFER_RATIO.to_f %>) - downloaded)}.`
+    const value = styled("span", {}, size(buffer))
+    value.className = "stat"
+    const link = document.createElement("a")
+    link.href = `${SHERLOCK}/trackers/redacted`
+    link.target = "_blank"
+    link.rel = "noreferrer" // Sherlock isn't told which page the member was on.
+    link.append("Buffer: ", value)
+    item.append(link)
+    document.getElementById("stats_leeching").after(item)
+    return { uploaded, downloaded, required, buffer }
+  }
+
+  // Rows the member already seeds are left alone.
+  function addRowBuffers({ uploaded, downloaded, buffer }) {
+    for (const row of document.querySelectorAll("#torrent_details .torrent_row:not(.seeding_torrent)")) {
+      // By its unit, since Gazelle can show a file count in a column before it.
+      const cell = [...row.querySelectorAll("td.number_column")].find((column) => bytes(column.textContent) != null)
+      if (!complete(row) || !cell || cell.querySelector(".sherlock_buffer_after")) continue
+      const download = bytes(cell.textContent)
+
+      const free = notCounted(row)
+      const note = styled("div", { fontSize: "0.85em", opacity: "0.75" }, free ? "Buffer stays the same" : `Buffer after: ${size(buffer - download)}`)
+      note.className = "sherlock_buffer_after"
+      if (!free) note.title = `Your ratio would be ${(uploaded / (downloaded + download)).toFixed(2)}.`
+      cell.append(note)
+    }
+  }
+
+  // Redacted's own preview there shows the upload and ratio left after the bounty, and rewrites them each
+  // time it calculates (Calculate in its requests.js). A bounty is paid from the upload. One Redacted
+  // doesn't accept, too small or more than the member has, shows as 0 and leaves the buffer as it is.
+  function addBountyBuffer({ uploaded, downloaded, required }) {
+    const ratio = document.getElementById("new_ratio")
+    if (!complete(ratio?.closest("tr")) || document.getElementById("sherlock_bounty_buffer")) return
+
+    const value = styled("span", {})
+    value.id = "sherlock_bounty_buffer"
+    const update = () => {
+      const bounty = bytes(document.getElementById("new_bounty").textContent) ? Number(document.getElementById("amount").value) : 0
+      value.textContent = size(requiredRatioBuffer(uploaded - bounty, downloaded, required))
+    }
+    update()
+    // Named, since other scripts add a "Buffer:" line here too, some counted to another ratio.
+    ratio.after(document.createElement("br"), "Buffer (Sherlock): ", value)
+    new MutationObserver(update).observe(document.getElementById("new_uploaded"), { childList: true })
+  }
+
+  // Freeleech, with a token too ("Personal Freeleech!"), and neutral leech don't count as downloaded. By
+  // class or text, so a renamed one doesn't show a download that costs nothing as one that does.
+  function notCounted(row) {
+    return [...row.querySelectorAll(".torrent_label")].some((label) =>
+      label.classList.contains("tl_free") || /(free|neutral)\s?leech/i.test(label.textContent))
+  }
+
+  // RequiredRatio#buffer, from what the header shows. It has no seeding and snatched counts, so where the
+  // required ratio doesn't give the share the member seeds, this assumes the lowest it can be.
+  function requiredRatioBuffer(uploaded, downloaded, required) {
+    // Downloaded from, the required ratio at 0% seeded, and at 100% seeded.
+    const brackets = <%= raw RequiredRatio::BRACKETS.map { |from, unseeded, seeded| [ from, unseeded.to_f, seeded.to_f ] }.to_json %>
+    const [, highest, lowest] = brackets.findLast(([from]) => downloaded >= from)
+    const unseeded = highest ? Math.min(Math.max(Number(required ?? highest), lowest) / highest, 1) : 1
+    let limit = null
+    for (const [index, [from, atNone, atAll]] of brackets.entries()) {
+      const last = (brackets[index + 1]?.[0] ?? Infinity) - 1
+      if (downloaded > last) continue
+
+      const ratio = Math.max(atNone * unseeded, atAll)
+      const most = Math.min(ratio ? Math.floor(uploaded / ratio) : Infinity, last)
+      if (limit != null && most < from) break
+      limit = most
+      if (most < last) break
+    }
+    return limit - downloaded
+  }
+
+  // In Redacted's style: "187.23 GB" and "1.637 TB", counted in 1024s.
+  function size(value) {
+    const units = ["B", "KB", "MB", "GB", "TB", "PB"]
+    let amount = Math.abs(value)
+    let unit = 0
+    while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++ }
+    return `${value < 0 ? "−" : ""}${amount.toFixed(unit > 3 ? 3 : unit ? 2 : 0)} ${units[unit]}`
+  }

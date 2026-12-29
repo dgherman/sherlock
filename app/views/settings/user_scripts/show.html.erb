@@ -1,34 +1,50 @@
 <%= render layout: "settings/frame" do %>
+  <% buffer_names = @buffer_sites.map(&:name).to_sentence %>
   <section class="card divide-y divide-line">
     <header class="flex items-start gap-3 p-5">
       <i class="bi bi-puzzle text-2xl leading-8 text-accent" aria-hidden="true"></i>
       <div class="min-w-0 flex-1">
         <h2 class="font-medium text-ink">User script</h2>
-        <p class="text-sm text-ink-soft">On some trackers, a small script in your own browser sends Sherlock the stats your profile shows you, while you browse. Sherlock never contacts those trackers for you. Install it once in each browser you use; it covers every tracker.</p>
+        <p class="text-sm text-ink-soft">One small script in your own browser that does two separate things. Use either or both.</p>
+        <ul class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+          <li>
+            <a href="#send" class="block h-full rounded-lg border border-line p-4 hover:border-accent">
+              <span class="flex items-center gap-2 font-medium text-ink"><i class="bi bi-cloud-arrow-up text-accent" aria-hidden="true"></i> Send stats to Sherlock</span>
+              <span class="hint mt-1 block">For trackers Sherlock can't read with an API key<%= ", like #{@script_sites.first(2).map(&:name).to_sentence}" if @script_sites.any? %>.</span>
+            </a>
+          </li>
+          <li>
+            <a href="#show" class="block h-full rounded-lg border border-line p-4 hover:border-accent">
+              <span class="flex items-center gap-2 font-medium text-ink"><i class="bi bi-window text-accent" aria-hidden="true"></i> Show stats on the tracker</span>
+              <span class="hint mt-1 block">Your buffer on <%= buffer_names %>'s own pages. Off until you turn it on.</span>
+            </a>
+          </li>
+        </ul>
       </div>
     </header>
     <div class="p-5">
       <%= render "user_scripts/setup" %>
     </div>
-
-    <%# The script finds the switch on this page, shows what this browser has, and changes it. Without the
-        script it stays off and disabled. %>
     <div class="flex items-center justify-between gap-4 p-5">
-      <div>
-        <p class="font-medium">Update messages</p>
-        <p class="hint">A short message on the tracker each time the script sends your stats. The first one and problems always show. Only for this browser.</p>
-      </div>
-      <button type="button" class="switch shrink-0" role="switch" aria-checked="false" aria-label="Update messages" disabled data-user-script-messages>
-        <span class="switch-thumb"></span>
-      </button>
+      <div><p class="font-medium">Linked browsers</p><p class="hint">Unlink every browser the script was linked in, like one you no longer use. Each one starts sending again once you open Sherlock in it.</p></div>
+      <%= button_to "Unlink all", settings_user_script_token_path, method: :delete, class: "btn-secondary",
+            form: { data: { turbo_confirm: "Unlink every browser? Open Sherlock again in each one you still use." } } %>
     </div>
+  </section>
 
-    <div class="p-5">
-      <p class="font-medium">Trackers it sends</p>
+  <section id="send" class="card mt-4 scroll-mt-20 divide-y divide-line">
+    <header class="flex items-start gap-3 p-5">
+      <i class="bi bi-cloud-arrow-up text-2xl leading-8 text-accent" aria-hidden="true"></i>
+      <div class="min-w-0 flex-1">
+        <h2 class="font-medium text-ink">Send stats to Sherlock</h2>
+        <p class="text-sm text-ink-soft">While you browse these trackers, the script sends Sherlock the stats your profile shows you, at most once an hour. Sherlock never contacts them for you.</p>
+      </div>
+    </header>
+    <div class="px-5 py-3">
       <% if @connections.empty? && Current.user.waiting_sites.empty? %>
-        <p class="hint">None yet. <%= link_to "Add a tracker", tracker_selection_path, class: "link" %> that Sherlock reads with the script.</p>
+        <p class="hint py-2">None of your trackers need this. <%= link_to "Add a tracker", tracker_selection_path, class: "link" %></p>
       <% else %>
-        <ul class="mt-2 divide-y divide-line text-sm">
+        <ul class="divide-y divide-line text-sm">
           <% @connections.each do |connection| %>
             <li class="flex items-center gap-3 py-2">
               <%= site_mark connection.site, size: "size-5" %>
@@ -47,11 +63,39 @@
         </ul>
       <% end %>
     </div>
+    <% if @connections.any? || Current.user.waiting_sites.any? %>
+      <%# The script finds the switches on this page, shows what this browser has, and changes them. Without
+          the script they stay off and disabled. %>
+      <div class="flex items-center justify-between gap-4 p-5">
+        <div>
+          <p class="font-medium">Update messages</p>
+          <p class="hint">A short message on the tracker each time the script sends your stats. The first one and problems always show. Only for this browser.</p>
+        </div>
+        <button type="button" class="switch shrink-0" role="switch" aria-checked="false" aria-label="Update messages" disabled data-user-script-messages>
+          <span class="switch-thumb"></span>
+        </button>
+      </div>
+    <% end %>
+  </section>
 
+  <section id="show" class="card mt-4 scroll-mt-20 divide-y divide-line">
+    <header class="flex items-start gap-3 p-5">
+      <i class="bi bi-window text-2xl leading-8 text-accent" aria-hidden="true"></i>
+      <div class="min-w-0 flex-1">
+        <h2 class="font-medium text-ink">Show stats on the tracker</h2>
+        <p class="text-sm text-ink-soft">Adds your buffer to the tracker's own pages. It's worked out in your browser, and the script sends nothing from there. If you gave Sherlock an API key, that stays as it is.</p>
+      </div>
+    </header>
     <div class="flex items-center justify-between gap-4 p-5">
-      <div><p class="font-medium">Linked browsers</p><p class="hint">Unlink every browser the script was linked in, like one you no longer use. Each one starts sending again once you open Sherlock in it.</p></div>
-      <%= button_to "Unlink all", settings_user_script_token_path, method: :delete, class: "btn-secondary",
-            form: { data: { turbo_confirm: "Unlink every browser? Open Sherlock again in each one you still use." } } %>
+      <div>
+        <p class="font-medium">Buffer on <%= buffer_names %></p>
+        <p class="hint">At the top of every page, and what's left of it after a download on torrent pages, or after a bounty on requests. Only for this browser.</p>
+        <%# A copy of the script from before this switch leaves this in place too. %>
+        <p class="hint mt-1" data-user-script-missing>Install or update the script above to turn this on.</p>
+      </div>
+      <button type="button" class="switch shrink-0" role="switch" aria-checked="false" aria-label="Buffer on <%= buffer_names %>" disabled data-user-script-buffer>
+        <span class="switch-thumb"></span>
+      </button>
     </div>
   </section>
 <% end %>

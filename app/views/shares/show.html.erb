@@ -45,11 +45,11 @@
         <%= hidden_field_tag :range, @preset, id: nil, data: { share_target: "preset" } if @preset %>
         <div>
           <%= form.label :from, "From", class: "label" %>
-          <%= form.datetime_local_field :from, value: @from.strftime("%Y-%m-%dT%H:%M"), class: "input mt-1", data: { action: "change->share#customPeriod change->autosubmit#submit" } %>
+          <%= form.datetime_local_field :from, value: @from.strftime("%Y-%m-%dT%H:%M"), class: "input mt-1", data: { action: "change->share#customPeriod blur->autosubmit#submitChanged keydown.enter->autosubmit#submitChanged" } %>
         </div>
         <div>
           <%= form.label :to, "To", class: "label" %>
-          <%= form.datetime_local_field :to, value: @to.strftime("%Y-%m-%dT%H:%M"), class: "input mt-1", data: { action: "change->share#customPeriod change->autosubmit#submit" } %>
+          <%= form.datetime_local_field :to, value: @to.strftime("%Y-%m-%dT%H:%M"), class: "input mt-1", data: { action: "change->share#customPeriod blur->autosubmit#submitChanged keydown.enter->autosubmit#submitChanged" } %>
         </div>
       </div>
 

@@ -43,7 +43,7 @@ class UserMetricsTest < ActionDispatch::IntegrationTest
     sign_in_as users(:alice)
     post settings_developer_metrics_token_path
     assert_response :success
-    token = css_select("[data-clipboard-text-value]").sole["data-clipboard-text-value"]
+    token = css_select("[data-controller~=replace-url]").sole["data-clipboard-text-value"]
     assert_match(/\Asherlock_\w{32}\z/, token)
     assert_not_includes users(:alice).reload.attributes.values.compact.map(&:to_s), token
 

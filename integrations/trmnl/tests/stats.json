@@ -1,0 +1,89 @@
+{
+  "updated_at": "12:49",
+  "total_buffer": "20.9 TiB",
+  "total_uploaded": "15.9 TiB",
+  "buffer_change": "+120.4 GiB",
+  "uploaded_change": "+82.1 GiB",
+  "upload_per_day": {
+    "unit": "GiB",
+    "days": [
+      ["2026-11-26", 53.66],
+      ["2026-11-27", 122.11],
+      ["2026-11-28", 124.63],
+      ["2026-11-29", 88.81],
+      ["2026-11-30", 112.79],
+      ["2026-12-01", 164.8],
+      ["2026-12-02", 58.4],
+      ["2026-12-03", 138.39],
+      ["2026-12-04", 91.74],
+      ["2026-12-05", 89.62],
+      ["2026-12-06", 123.34],
+      ["2026-12-07", 184.03],
+      ["2026-12-08", 106.85],
+      ["2026-12-09", 180.1],
+      ["2026-12-10", 68.78],
+      ["2026-12-11", 107.39],
+      ["2026-12-12", 58.4],
+      ["2026-12-13", 239.53],
+      ["2026-12-14", 66.31],
+      ["2026-12-15", 127.35],
+      ["2026-12-16", 69.33],
+      ["2026-12-17", 76.2],
+      ["2026-12-18", 105.44],
+      ["2026-12-19", 216.76],
+      ["2026-12-20", 124.97],
+      ["2026-12-21", 72.04],
+      ["2026-12-22", 147.52],
+      ["2026-12-23", 108.38],
+      ["2026-12-24", 88.56],
+      ["2026-12-25", 18.4]
+    ]
+  },
+  "trackers": [
+    {
+      "name": "Music",
+      "icon": "https://sherlock.example/assets/trmnl_demo/music.svg",
+      "monogram": "M",
+      "buffer": "8.57 TiB",
+      "ratio": "7.03",
+      "buffer_change": "+29.3 GiB",
+      "problem": null
+    },
+    {
+      "name": "Movies",
+      "icon": "https://sherlock.example/assets/trmnl_demo/movies.svg",
+      "monogram": "MV",
+      "buffer": "2 TiB",
+      "ratio": "2.99",
+      "buffer_change": "+8.81 GiB",
+      "problem": null
+    },
+    {
+      "name": "Games",
+      "icon": "https://sherlock.example/assets/trmnl_demo/games.svg",
+      "monogram": "G",
+      "buffer": "6.47 TiB",
+      "ratio": "3.41",
+      "buffer_change": "+51 GiB",
+      "problem": null
+    },
+    {
+      "name": "TV",
+      "icon": "https://sherlock.example/assets/trmnl_demo/tv.svg",
+      "monogram": "TV",
+      "buffer": "2.1 TiB",
+      "ratio": "11.89",
+      "buffer_change": "+24.8 GiB",
+      "problem": null
+    },
+    {
+      "name": "Documentaries",
+      "icon": "https://sherlock.example/assets/trmnl_demo/documentaries.svg",
+      "monogram": "D",
+      "buffer": "1.74 TiB",
+      "ratio": "2.73",
+      "buffer_change": "+6.58 GiB",
+      "problem": "Needs key"
+    }
+  ]
+}

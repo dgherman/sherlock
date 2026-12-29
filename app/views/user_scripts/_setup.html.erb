@@ -51,8 +51,8 @@
   </li>
   <li>
     <p class="flex items-center gap-1.5 font-medium text-ink"><span data-user-script-unfinished>2.</span><i class="bi bi-check-circle-fill text-up" aria-hidden="true" data-user-script-current hidden></i>Install Sherlock's user script</p>
-    <% hosts = Site.where(is_user_script_supported: true).order(:name).map(&:host) %>
-    <p class="hint mt-1" data-user-script-unfinished>Your manager shows the script and asks before installing it. It runs only on <%= hosts.to_sentence %> and this Sherlock. One script covers every tracker, so skip this if you installed it for another one.</p>
+    <% hosts = Site.where(is_user_script_supported: true).or(Site.user_script_buffer).order(:name).map(&:host) %>
+    <p class="hint mt-1" data-user-script-unfinished>Your manager shows the script and asks before installing it. It runs only on <%= hosts.to_sentence %> and this Sherlock. One script covers every tracker, so skip this if you installed it for another one. On <%= Site.user_script_buffer.order(:name).map(&:name).to_sentence %> it does nothing unless you turn on the buffer in <%= site ? "Settings → User script" : "Show stats on the tracker" %>.</p>
     <p class="hint mt-1" data-user-script-current hidden>Installed in this browser.</p>
     <p class="hint mt-1" data-user-script-outdated hidden>Installed, but there's a newer version.</p>
     <div class="mt-2 flex flex-wrap items-center gap-3">
@@ -68,11 +68,12 @@
       <p class="hint" data-user-script-linked hidden>This browser is linked. Opening Sherlock links it again if it ever gets unlinked, and signing out unlinks it.</p>
     </div>
   </li>
+  <% if site %>
   <li>
-    <% name = site&.name || "your trackers" %>
-    <p class="flex items-center gap-1.5 font-medium text-ink"><span>4.</span>Browse <%= name %></p>
-    <p class="hint mt-1">While you're signed in there, the script reads your profile at most once an hour and sends your stats here. A short message there says when it did, or why it couldn't.<% if site&.user_script_history? %> If you have a stats tab on your profile, it also offers to import its history.<% end %></p>
+    <p class="flex items-center gap-1.5 font-medium text-ink"><span>4.</span>Browse <%= site.name %></p>
+    <p class="hint mt-1">While you're signed in there, the script reads your profile at most once an hour and sends your stats here. A short message there says when it did, or why it couldn't.<% if site.user_script_history? %> If you have a stats tab on your profile, it also offers to import its history.<% end %></p>
   </li>
+  <% end %>
 </ol>
 <% if continue %>
   <div class="mt-6 flex flex-wrap gap-2">

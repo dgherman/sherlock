@@ -12,7 +12,7 @@ Sherlock can use, a user script in your browser reads your own pages and sends y
 |---|---|
 | ![Tracker page](docs/screenshots/tracker.png) | ![Dashboard in the dark theme](docs/screenshots/dashboard-dark.png) |
 
-The screenshots use made-up demo data.
+These screenshots use made-up demo data.
 
 ## Features
 
@@ -33,10 +33,25 @@ The screenshots use made-up demo data.
 - API keys are encrypted in the database and never shown again after you save them.
 - Prometheus metrics: every user can scrape their own stats from `/users/metrics` with a token from
   Settings → Developer.
+- Optional [TRMNL](#trmnl) plugin that shows your trackers on an e-ink display.
 - Export and import your data, so it's easy to move between the hosted version and your own server,
   in either direction.
 - Invite only. Users can invite others, and admins see the invite tree at `/admin`.
 - Light and dark theme.
+
+## TRMNL
+
+Sherlock can show your trackers on a [TRMNL](https://trmnl.com) e-ink display. It is optional and off until
+you create a token in Settings → Developer. Then [install the
+plugin](https://trmnl.com/recipes/sherlock-585322) and enter the token. It also works with your own server, if
+TRMNL can reach it from the internet. The source is in [`integrations/trmnl`](integrations/trmnl).
+
+<details>
+<summary>Photo of Sherlock on a TRMNL X</summary>
+
+![Sherlock on a TRMNL X, with the tracker names blurred](docs/screenshots/trmnl.jpg)
+
+</details>
 
 ## Run it yourself with Docker
 
@@ -174,8 +189,10 @@ processes together, and pauses a site on its own when it answers 429 or keeps fa
 
 ### User script
 
-Some trackers have no API Sherlock can read stats with, such as PassThePopcorn. There, members install
-Sherlock's user script with a user script manager (Tampermonkey, Violentmonkey or Greasemonkey). The
+Sherlock has one user script, which does two separate things. Members can use either or both.
+
+**Send stats to Sherlock.** Some trackers have no API Sherlock can read stats with,
+such as PassThePopcorn. There, members install Sherlock's user script with a user script manager (Tampermonkey, Violentmonkey or Greasemonkey). The
 setup on the tracker's page in Sherlock walks them through it. The script reads their own pages on
 the tracker in their browser, at most once an hour, and sends Sherlock what they see. Sherlock never
 contacts the tracker for them, and no tracker credential ever leaves the browser. These stats show as
@@ -184,6 +201,10 @@ the tracker shows, from before they joined Sherlock.
 
 Admins can switch BroadcasTheNet and HDBits to the user script too, on the tracker's page, if their rules
 don't allow handing a key to another server. That deletes the members' keys; admins keep their own.
+
+**Show stats on the tracker.** On Redacted, the script can show your buffer at the top of
+every page, and what's left of it after a download on torrent pages, or after a bounty on requests. It's off until you turn it on in Settings → User script, for each browser.
+The script sends nothing from Redacted, and your stats still come through your API key.
 
 ### Status checks
 

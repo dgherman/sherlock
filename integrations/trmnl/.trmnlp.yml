@@ -1,0 +1,12 @@
+# Local preview only, never uploaded to TRMNL. Set both to see your own trackers in `trmnlp serve`.
+watch:
+  - .trmnlp.yml
+  - src
+
+custom_fields:
+  sherlock_url: "{{ env.SHERLOCK_URL }}"
+  api_token: "{{ env.SHERLOCK_TOKEN }}"
+
+# The icons in tests/stats.json.
+asset_overrides:
+  https://sherlock.example/assets/trmnl_demo/: ../../app/assets/images/trmnl_demo

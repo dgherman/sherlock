@@ -686,7 +686,7 @@ CREATE TABLE sherlockdb.qui_connections (
     is_key_refused boolean DEFAULT false NOT NULL,
     CONSTRAINT qui_connections_error_message_length CHECK ((char_length(error_message) <= 500)),
     CONSTRAINT qui_connections_label_length CHECK (((char_length(label) >= 1) AND (char_length(label) <= 60))),
-    CONSTRAINT qui_connections_summary_range CHECK ((((seeding IS NULL) AND (cross_seeded IS NULL) AND (cross_seeded_paused IS NULL)) OR ((cross_seeded >= 0) AND (cross_seeded <= seeding) AND (cross_seeded_paused >= 0)))),
+    CONSTRAINT qui_connections_summary_range CHECK ((((seeding IS NULL) AND (cross_seeded IS NULL) AND (cross_seeded_paused IS NULL)) OR (((cross_seeded >= 0) AND (cross_seeded <= seeding)) AND (cross_seeded_paused >= 0)))),
     CONSTRAINT qui_connections_url_format CHECK (((url ~ '^https?://'::text) AND (char_length(url) <= 300)))
 );
 
@@ -1593,6 +1593,7 @@ CREATE TABLE sherlockdb.users (
     alert_max_per_hour integer DEFAULT 6 NOT NULL,
     is_chart_outages_shown boolean DEFAULT true NOT NULL,
     user_script_token text,
+    trmnl_token_digest text,
     CONSTRAINT users_alert_down_after_values CHECK ((alert_down_after = ANY (ARRAY[0, 300, 900, 1800]))),
     CONSTRAINT users_alert_max_per_hour_values CHECK ((alert_max_per_hour = ANY (ARRAY[3, 6, 12]))),
     CONSTRAINT users_alert_up_after_values CHECK ((alert_up_after = ANY (ARRAY[600, 1800, 3600]))),
@@ -2652,6 +2653,13 @@ CREATE UNIQUE INDEX index_users_on_metrics_token_digest ON sherlockdb.users USIN
 
 
 --
+-- Name: index_users_on_trmnl_token_digest; Type: INDEX; Schema: sherlockdb; Owner: -
+--
+
+CREATE UNIQUE INDEX index_users_on_trmnl_token_digest ON sherlockdb.users USING btree (trmnl_token_digest);
+
+
+--
 -- Name: index_users_on_user_script_token; Type: INDEX; Schema: sherlockdb; Owner: -
 --
 
@@ -3068,6 +3076,7 @@ ALTER TABLE ONLY sherlockdb.status_alerts
 SET search_path TO sherlockdb;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261225115939'),
 ('20261221180000'),
 ('20261205120000'),
 ('20261204172549'),

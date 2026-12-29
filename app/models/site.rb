@@ -106,6 +106,18 @@ class Site < ApplicationRecord
     USER_SCRIPT_HISTORY.include?(slug)
   end
 
+  # Trackers where the user script can show the member's buffer on the tracker's own pages, once they turn
+  # that on in their browser (user_scripts/parsers/_redacted_buffer). It sends nothing from there.
+  USER_SCRIPT_BUFFER = %w[redacted].freeze
+
+  def self.user_script_buffer
+    where(slug: USER_SCRIPT_BUFFER)
+  end
+
+  def self.user_script_buffer_for(user)
+    user_script_buffer.where(id: user.connections.select(:site_id))
+  end
+
   # The trackers the user script reports for this user. The script sends nothing from any other.
   def self.reported_by(user)
     available_to(user).where(is_user_script_supported: true).select { _1.reported_by?(user) }
