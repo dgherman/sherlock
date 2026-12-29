@@ -1,5 +1,6 @@
   // Shows the buffer in Redacted's header, on every page, and what's left of it after a download on each
-  // torrent's row, and after a bounty where the member makes a request or votes on one. It only reads the open page: nothing is sent, and nothing more is asked of Redacted.
+  // torrent's row, after a bounty where the member makes a request or votes on one, and next to Redacted's own
+  // buffer where it shows one, which always counts to 0.65. It only reads the open page: nothing is sent, and nothing more is asked of Redacted.
   // The buffer is the one Sherlock shows (app/models/required_ratio.rb): how much more the member can
   // download before their ratio falls below the requirement at that point.
   //
@@ -11,6 +12,8 @@
       stats ||= addHeaderBuffer()
       if (!stats) return
       addRowBuffers(stats)
+      addDetailBuffers(stats)
+      addProfileBuffer(stats)
       addBountyBuffer(stats)
     }
     const observer = new MutationObserver(add)
@@ -53,8 +56,7 @@
   // Rows the member already seeds are left alone.
   function addRowBuffers({ uploaded, downloaded, buffer }) {
     for (const row of document.querySelectorAll("#torrent_details .torrent_row:not(.seeding_torrent)")) {
-      // By its unit, since Gazelle can show a file count in a column before it.
-      const cell = [...row.querySelectorAll("td.number_column")].find((column) => bytes(column.textContent) != null)
+      const cell = sizeCell(row)
       if (!complete(row) || !cell || cell.querySelector(".sherlock_buffer_after")) continue
       const download = bytes(cell.textContent)
 
@@ -64,6 +66,45 @@
       if (!free) note.title = `Your ratio would be ${(uploaded / (downloaded + download)).toFixed(2)}.`
       cell.append(note)
     }
+  }
+
+  // "If you download this, your buffer will be 168.27 GB", in each torrent's details. Redacted takes the
+  // download off for freeleech too.
+  function addDetailBuffers({ buffer }) {
+    for (const row of document.querySelectorAll("#torrent_details .torrent_row")) {
+      const details = document.getElementById(row.id.replace("torrent", "torrent_"))
+      const download = bytes(sizeCell(row)?.textContent)
+      if (!complete(details) || download == null) continue
+
+      const line = [...details.querySelector("blockquote")?.childNodes ?? []].find((node) =>
+        node.nodeType === Node.TEXT_NODE && /your buffer will be\s*$/.test(node.data))
+      addBeside(line?.nextElementSibling, notCounted(row) ? buffer : buffer - download)
+    }
+  }
+
+  // Only the member's own profile, since the header's stats are theirs.
+  function addProfileBuffer({ buffer }) {
+    const id = (url) => new URL(url, location.origin).searchParams.get("id")
+    const own = document.querySelector("#nav_userinfo a[href*='user.php?id=']")
+    if (location.pathname !== "/user.php" || !own || id(own.href) !== id(location.href)) return
+
+    const item = [...document.querySelectorAll("ul.stats li")].find((li) => /^\s*Buffer:/.test(li.textContent))
+    if (complete(item)) addBeside(item.lastChild, buffer)
+  }
+
+  // Next to Redacted's number, which stays as it is.
+  function addBeside(number, buffer) {
+    if (!number || number.parentNode.querySelector(".sherlock_buffer_beside")) return
+
+    const note = styled("span", {}, ` (Sherlock: ${size(buffer)})`)
+    note.className = "sherlock_buffer_beside"
+    note.title = "From Sherlock: counted at your required ratio. Redacted counts to <%= RequiredRatio::TRACKER_BUFFER_RATIO.to_f %>."
+    number.after(note)
+  }
+
+  // By its unit, since Gazelle can show a file count in a column before it.
+  function sizeCell(row) {
+    return [...row.querySelectorAll("td.number_column")].find((column) => bytes(column.textContent) != null)
   }
 
   // Redacted's own preview there shows the upload and ratio left after the bounty, and rewrites them each
