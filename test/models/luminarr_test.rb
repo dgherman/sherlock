@@ -3,6 +3,9 @@ require "test_helper"
 # Luminarr runs UNIT3D 9.2.0 and UNIT3D-Announce. It is registered in db/seeds.rb, so these run the
 # seeds. Every answer is made up and nothing reaches Luminarr.
 class LuminarrTest < ActiveSupport::TestCase
+  GIB = 1024**3
+  TIB = 1024**4
+
   setup do
     @resolver = Engines::Http.resolver
     Engines::Http.resolver = ->(_) { [ "93.184.216.34" ] }
@@ -18,6 +21,7 @@ class LuminarrTest < ActiveSupport::TestCase
     assert_equal "https://luminarr.me", @site.api_key_url
     assert_equal "#7891d1", @site.default_color
     assert_equal 1, @site.requests_per_poll
+    assert @site.is_required_ratio_supported?
     assert @site.tracker_host?("luminarr.me")
   end
 
@@ -67,6 +71,28 @@ class LuminarrTest < ActiveSupport::TestCase
     assert_equal "everyone", @site.reload.availability
     assert_equal urls, @site.status_targets.to_h { [ _1.kind, _1.url ] }
     assert_equal({ "website" => true, "tracker" => true, "irc" => false }, @site.status_targets.to_h { [ _1.kind, _1.is_enabled? ] })
+  end
+
+  # Luminarr's buffer is how much more the member can download before falling below its 0.6 minimum.
+  test "buffer counts at the 0.6 minimum ratio, for stored snapshots too" do
+    connection = users(:alice).connections.create!(site: @site, credential: "fake-key", external_username: "moriarty", external_user_id: "moriarty")
+    body = { username: "moriarty", uploaded: "3.00 TiB", downloaded: "600.00 GiB", ratio: "5.12", buffer: "4.41 TiB" }
+    connection.snapshots.create!(uploaded: 2 * TIB, downloaded: 600 * GIB, created_at: 2.hours.ago)
+    stats = stub_tracker({ "/api/user" => [ 200, body.to_json ] }) { @site.adapter.fetch("fake-key") }
+    connection.snapshots.create!(uploaded: stats.uploaded, downloaded: stats.downloaded, created_at: 1.minute.ago)
+
+    before, after = (2 * TIB / 0.6r).floor - 600 * GIB, 5 * TIB - 600 * GIB
+    assert_equal after, connection.latest_snapshot.buffer
+    assert_equal [ before, after ], connection.history("day").points.map { _1[:buffer] }
+    assert_equal (TIB / 0.6r).floor, connection.change(since: 1.hour.ago).buffer
+  end
+
+  test "other UNIT3D trackers still count buffer as upload minus download" do
+    connection = users(:alice).connections.create!(site: sites(:aither), credential: "fake-key", external_username: "moriarty", external_user_id: "moriarty")
+    connection.snapshots.create!(uploaded: 3 * TIB, downloaded: 600 * GIB)
+
+    assert_equal 3 * TIB - 600 * GIB, connection.latest_snapshot.buffer
+    assert_equal [ 3 * TIB - 600 * GIB ], connection.history("day").points.map { _1[:buffer] }
   end
 
   private
