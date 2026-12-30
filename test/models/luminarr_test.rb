@@ -43,8 +43,9 @@ class LuminarrTest < ActiveSupport::TestCase
     end
   end
 
-  # UNIT3D-Announce answers a request without a real passkey with HTTP 200 and a bencoded failure.
-  test "a tracker check against UNIT3D-Announce counts its bencoded failure as up" do
+  # The mocked body is a bencoded failure like UNIT3D-Announce sends. This shows only how Sherlock judges
+  # a 200, not how Luminarr answers.
+  test "a tracker check counts a mocked HTTP 200 as up" do
     url = "https://luminarr.me/announce/#{"x" * 32}"
     target = @site.status_targets.find_by!(kind: "tracker")
     target.update!(url:)
@@ -53,6 +54,19 @@ class LuminarrTest < ActiveSupport::TestCase
     sent = []
     assert_equal "up", answering(body, sent) { target.test.result }
     assert_equal [ "luminarr.me", "/announce/#{"x" * 32}" ], [ sent.first["host"], sent.first.path ]
+  end
+
+  test "seeding again keeps the admin's availability and status check settings" do
+    @site.update!(availability: "everyone")
+    urls = { "website" => "https://status.example/web", "tracker" => "https://status.example/announce",
+             "irc" => "ircs://irc.example:7000" }
+    @site.status_targets.each { _1.update!(url: urls.fetch(_1.kind), is_enabled: _1.kind != "irc") }
+
+    silence_warnings { Rails.application.load_seed }
+
+    assert_equal "everyone", @site.reload.availability
+    assert_equal urls, @site.status_targets.to_h { [ _1.kind, _1.url ] }
+    assert_equal({ "website" => true, "tracker" => true, "irc" => false }, @site.status_targets.to_h { [ _1.kind, _1.is_enabled? ] })
   end
 
   private
