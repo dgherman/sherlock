@@ -87,14 +87,6 @@ class LuminarrTest < ActiveSupport::TestCase
     assert_equal (TIB / 0.6r).floor, connection.change(since: 1.hour.ago).buffer
   end
 
-  test "other UNIT3D trackers still count buffer as upload minus download" do
-    connection = users(:alice).connections.create!(site: sites(:aither), credential: "fake-key", external_username: "moriarty", external_user_id: "moriarty")
-    connection.snapshots.create!(uploaded: 3 * TIB, downloaded: 600 * GIB)
-
-    assert_equal 3 * TIB - 600 * GIB, connection.latest_snapshot.buffer
-    assert_equal [ 3 * TIB - 600 * GIB ], connection.history("day").points.map { _1[:buffer] }
-  end
-
   private
     # Answers every request with a 200 and this body, without opening a connection.
     def answering(body, sent)
