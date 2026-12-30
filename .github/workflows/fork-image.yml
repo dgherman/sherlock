@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 env:
   IMAGE: ghcr.io/dgherman/sherlock
-  PR_SHA: febffae
+  PR_SHA: 95c9d4c
   APP_VERSION: v1.0.24-luminarr
 jobs:
   build:
