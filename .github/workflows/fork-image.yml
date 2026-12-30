@@ -1,0 +1,49 @@
+name: Fork image
+# Fork-only test image for github.com/dgherman/sherlock. Do not upstream.
+# Builds linux/arm64 natively and pushes ghcr.io/dgherman/sherlock test tags.
+on:
+  push:
+    branches: [ "fork-test/**" ]
+  workflow_dispatch:
+env:
+  IMAGE: ghcr.io/dgherman/sherlock
+  PR_SHA: febffae
+  APP_VERSION: v1.0.24-luminarr
+jobs:
+  build:
+    if: github.repository == 'dgherman/sherlock'
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          fetch-depth: 0
+      - name: Get user script version
+        id: user-script
+        run: echo "version=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y.%-m.%-d.%H%M -- app/views/user_scripts/show.js.erb app/views/user_scripts/parsers)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:luminarr-${{ env.PR_SHA }}
+          cache-from: type=gha,scope=fork-linux/arm64
+          cache-to: type=gha,mode=max,scope=fork-linux/arm64
+          provenance: false
+          build-args: |
+            APP_VERSION=${{ env.APP_VERSION }}
+            USER_SCRIPT_VERSION=${{ steps.user-script.outputs.version }}
+      - name: Inspect image
+        run: docker buildx imagetools inspect "$IMAGE:luminarr-$PR_SHA"
