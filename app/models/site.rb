@@ -363,6 +363,7 @@ class Site < ApplicationRecord
     "homiehelpdesk" => "#2ba3a8",
     "itatorrents" => "#8a8f8b",
     "lst" => "#a5a5a5",
+    "luminarr" => "#7891d1",
     "oldtoons" => "#e39aa3",
     "onlyencodes" => "#f2a23a",
     "racing4everyone" => "#b86b75",
