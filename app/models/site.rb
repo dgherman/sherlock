@@ -43,6 +43,14 @@ class Site < ApplicationRecord
   # Trackers anyone may join through with an open invite: read with the instance key and open to everyone.
   scope :joinable, -> { instance_key.everyone.where.not(tier: :unsupported).order(:name) }
 
+  # Trackers that hold every member to one minimum ratio their API doesn't report. The buffer counts at it,
+  # as the tracker's own does. Read when the buffer is worked out, so stored snapshots follow it too.
+  FIXED_REQUIRED_RATIOS = { "luminarr" => 0.6r }.freeze
+
+  def fixed_required_ratio
+    FIXED_REQUIRED_RATIOS[slug]
+  end
+
   def to_param
     slug
   end
@@ -363,6 +371,7 @@ class Site < ApplicationRecord
     "homiehelpdesk" => "#2ba3a8",
     "itatorrents" => "#8a8f8b",
     "lst" => "#a5a5a5",
+    "luminarr" => "#7891d1",
     "oldtoons" => "#e39aa3",
     "onlyencodes" => "#f2a23a",
     "racing4everyone" => "#b86b75",
